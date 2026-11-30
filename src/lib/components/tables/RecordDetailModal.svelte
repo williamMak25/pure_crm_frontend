@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends { id: string }">
 	import Modal from '../ui/modal/Modal.svelte';
+	import SocialLink from '../crm/SocialLink.svelte';
 	import StatusBadge from '../ui/badge/StatusBadge.svelte';
 	import { formatDate, formatMoney, formatNumber } from '#lib/utils/format.ts';
 	import type { Column } from './types';
@@ -26,6 +27,7 @@
 						{:else if c.format === 'money'}{formatMoney(Number(row[c.key]))}
 						{:else if c.format === 'number'}{formatNumber(Number(row[c.key]))}
 						{:else if c.format === 'date'}{formatDate(row[c.key] as string | null) || '—'}
+						{:else if c.format === 'link'}{#if row[c.key]}<SocialLink href={row[c.key] as string} />{:else}—{/if}
 						{:else}{row[c.key] ?? '—'}{/if}
 					</dd>
 				</div>

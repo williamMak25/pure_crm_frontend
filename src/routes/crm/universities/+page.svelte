@@ -9,7 +9,7 @@
 	const columns: Column<University>[] = [
 		{ key: 'name', label: 'University Name' },
 		{ key: 'country', label: 'Country' },
-		{ key: 'email', label: 'Email' },
+		{ key: 'phone', label: 'Phone Number' },
 		{ key: 'status', label: 'Status', format: 'status' },
 		{ key: 'id', label: 'Action', format: 'view' }
 	];

@@ -5,12 +5,14 @@
 	import Icon from '../ui/icon/Icon.svelte';
 	import LazyImage from '../ui/image/LazyImage.svelte';
 	import { formatDate } from '#lib/utils/format.ts';
-	import { CARD_ACTIONS } from './card-actions';
+	import { CARD_ACTIONS, DELETE_CARD } from './card-actions';
 
 	// Figma "Trello Board Card": Neutral/100 card with cover, title, meta row, assignee + due date.
 	interface Props {
 		task: Task;
 		canEdit: boolean;
+		/** Adds "Delete card" to the menu. */
+		canDelete?: boolean;
 		eagerCover?: boolean;
 		onopen: () => void;
 		onaction: (action: string) => void;
@@ -20,7 +22,7 @@
 		ondragstart?: () => void;
 		ondragend?: () => void;
 	}
-	let { task, canEdit, eagerCover = false, onopen, onaction, draggable = false, dragging = false, ondragstart, ondragend }: Props = $props();
+	let { task, canEdit, canDelete = false, eagerCover = false, onopen, onaction, draggable = false, dragging = false, ondragstart, ondragend }: Props = $props();
 </script>
 
 <article
@@ -37,7 +39,7 @@
 	{#if canEdit}
 		<div class="absolute top-3.5 right-3.5 z-10 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
 			<Dropdown
-				items={CARD_ACTIONS}
+				items={canDelete ? [...CARD_ACTIONS, DELETE_CARD] : CARD_ACTIONS}
 				appearance="stacked"
 				placement="right-start"
 				onselect={onaction}

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
+	import ArchivedCardsDrawer from '#lib/components/projects/ArchivedCardsDrawer.svelte';
+	import BoardMenu from '#lib/components/projects/BoardMenu.svelte';
+	import { confirmDeleteCard } from '#lib/components/projects/card-actions.ts';
 	import FilterDrawer from '#lib/components/projects/FilterDrawer.svelte';
 	import MoveCardModal from '#lib/components/projects/MoveCardModal.svelte';
 	import ShareBoardModal from '#lib/components/projects/ShareBoardModal.svelte';
@@ -18,6 +22,7 @@
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import { createBoardDetailQuery, createBoardMutations } from '#lib/queries/projects.ts';
 	import type { Task } from '#lib/types/index.ts';
+	import { can } from '#lib/utils/permissions.ts';
 
 	const id = $derived(page.params.id ?? '');
 	const board = createBoardDetailQuery(() => id);
@@ -27,6 +32,7 @@
 	let filters = $state(emptyFilters());
 	let filterOpen = $state(false);
 	let shareOpen = $state(false);
+	let archivedOpen = $state(false);
 	let addingListId = $state<string | null>(null);
 	let newListOpen = $state(false);
 	let newListTitle = $state('');
@@ -38,6 +44,8 @@
 
 	const canEdit = $derived(board.data?.canEdit ?? false);
 	const canManage = $derived(board.data?.canManage ?? false);
+	// Deleting a card needs edit access to the board and the Projects "delete" permission (Archive only hides it).
+	const canDeleteCards = $derived(canEdit && can(me.data, 'projects', 'delete'));
 	const lists = $derived(
 		(board.data?.lists ?? []).map((l) => ({ ...l, tasks: l.tasks.filter((t) => matchesFilters(t, filters, search)) }))
 	);
@@ -77,6 +85,9 @@
 			case 'archive':
 				m.archiveTask.mutate(task.id);
 				break;
+			case 'delete':
+				confirmDeleteCard(task.title).then((ok) => ok && m.deleteTask.mutate(task.id));
+				break;
 			case 'link':
 				navigator.clipboard?.writeText(`${location.origin}/projects/${id}?card=${task.id}`);
 				toast.success('Card link copied');
@@ -106,6 +117,12 @@
 		<a href="/projects" class="grid size-8 place-items-center rounded-md text-neutral-800 hover:bg-neutral-200" aria-label="Back to boards">
 			<Icon name="chevronLeft" size={22} />
 		</a>
+		{#if board.data}
+			<h1 class="flex min-w-0 items-center gap-1 text-lg text-neutral-800">
+				<span class="truncate" title={board.data.title}>{board.data.title}</span>
+				<BoardMenu board={board.data} ondeleted={() => goto('/projects', { replace: true })} />
+			</h1>
+		{/if}
 		<Input bind:value={search} icon="search" placeholder="Search task ..." aria-label="Search task" type="search" class="min-w-0 flex-1 sm:max-w-[480px]" inputClass="h-[38px]!" />
 
 		<div class="ml-auto flex items-center gap-3">
@@ -124,6 +141,9 @@
 					<Button size="icon" icon="filter" aria-label="Filter cards" onclick={() => (filterOpen = true)} />
 					{#if filterCount}<span class="absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full bg-brand-600 text-[10px] text-white">{filterCount}</span>{/if}
 				</span>
+			</Tooltip>
+			<Tooltip text="Archived cards">
+				<Button size="icon" icon="archive" aria-label="Archived cards" onclick={() => (archivedOpen = true)} />
 			</Tooltip>
 			<VisibilityMenu value={board.data?.visibility ?? 'workspace'} disabled={!canManage} onchange={(v) => m.setVisibility.mutate(v)} />
 			{#if canEdit}
@@ -150,6 +170,7 @@
 				<TaskColumn
 					{list}
 					{canEdit}
+					{canDeleteCards}
 					eager={i < 2}
 					adding={addingListId === list.id}
 					addPending={m.addTask.isPending}
@@ -200,12 +221,26 @@
 		}}
 		onclose={() => (moving = null)}
 	/>
+	<ArchivedCardsDrawer
+		open={archivedOpen}
+		boardId={id}
+		mutations={m}
+		{canEdit}
+		canDelete={canDeleteCards}
+		onopencard={(taskId) => {
+			archivedOpen = false;
+			openPanel = null;
+			openTaskId = taskId;
+		}}
+		onclose={() => (archivedOpen = false)}
+	/>
 	<TaskDetailModal
 		taskId={openTaskId}
 		lists={board.data.lists}
 		members={board.data.members}
 		{boardLabels}
 		mutations={m}
+		canDelete={canDeleteCards}
 		initialPanel={openPanel}
 		onmoveboard={() => {
 			const task = board.data?.lists.flatMap((l) => l.tasks).find((t) => t.id === openTaskId);

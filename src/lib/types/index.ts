@@ -67,6 +67,8 @@ export interface CurrentUser extends UserSummary {
 	permissions: Record<string, PermissionAction[]>;
 	/** The company these apply to (the switcher's selection). */
 	company: string | null;
+	/** Super Admin of `company`: manages pipeline stages. */
+	isCompanySuperAdmin: boolean;
 }
 
 /* ---------- Dashboard ---------- */
@@ -149,19 +151,44 @@ export type LeadStatus = 'Open' | 'Contacted' | 'New' | 'In Pipeline' | 'Lost';
 export interface Lead {
 	id: ID;
 	name: string;
-	company: string | null;
+	/** Shown in place of the company (shared with its pipeline card). */
+	socialMediaLink: string | null;
 	email: string | null;
 	phone: string | null;
 	business: string;
 	businessId: ID;
+	/** Assigned Owner: the lead's consultant ("Consultant By" on its card). */
 	owner: string | null;
 	ownerId: ID | null;
+	/** The card's "Saleperson" once on the pipeline (kept in sync). */
+	salesperson: Ref | null;
+	tags: string[];
 	followUpDate: string | null;
 	status: LeadStatus;
 	notes: string | null;
 	/** Its pipeline card once "In Pipeline". */
 	dealId: ID | null;
 	stage: string | null;
+	firstUniversity: Ref | null;
+	secondUniversity: Ref | null;
+	thirdUniversity: Ref | null;
+}
+
+/** What the lead form sends. Ids of null clear a field. */
+export interface LeadInput {
+	name?: string;
+	socialMediaLink?: string | null;
+	email?: string | null;
+	phone?: string | null;
+	owner?: string | null;
+	salespersonId?: ID | null;
+	tags?: string[];
+	followUpDate?: string | null;
+	status?: LeadStatus;
+	notes?: string | null;
+	firstUniversityId?: ID | null;
+	secondUniversityId?: ID | null;
+	thirdUniversityId?: ID | null;
 }
 
 export interface University {
@@ -193,11 +220,15 @@ export interface Deal {
 	stageId: ID;
 	contactId: ID | null;
 	name: string;
-	company: string | null;
+	/** The contact's, shown in place of the company. */
+	socialMediaLink: string | null;
 	amount: number | null;
 	tags: string[];
 	rating: number;
+	/** Expected closing. */
 	date: string | null;
+	/** The contact's follow-up date (shared with Leads and the Follow-up tab). */
+	followUpDate: string | null;
 	scheduled: boolean;
 	position: number;
 	owner: UserSummary | null;
@@ -215,24 +246,37 @@ export interface DealDetail extends Deal {
 	stageName: string;
 	email: string | null;
 	phone: string | null;
-	socialMediaLink: string | null;
+	/** A company member. */
 	consultant: Ref | null;
 	/** ISO datetime ("Created On"). */
 	openedAt: string;
-	/** One university per lead. */
+	/** The selected university. */
 	university: Ref | null;
+	/** The lead's priority universities (shared with the Leads tab). */
+	firstUniversity: Ref | null;
+	secondUniversity: Ref | null;
+	thirdUniversity: Ref | null;
 }
 
-export interface DealUpdate extends Partial<Omit<DealInput, 'email' | 'phone' | 'socialMediaLink' | 'consultantId' | 'universityId'>> {
+export interface DealUpdate
+	extends Partial<
+		Omit<DealInput, 'email' | 'phone' | 'socialMediaLink' | 'followUpDate' | 'date' | 'consultantId' | 'universityId' | 'firstUniversityId' | 'secondUniversityId' | 'thirdUniversityId'>
+	> {
+	/** Expected closing; null clears it. */
+	date?: string | null;
 	stageId?: ID;
 	position?: number;
 	contact?: string;
 	email?: string | null;
 	phone?: string | null;
 	socialMediaLink?: string | null;
+	followUpDate?: string | null;
 	consultantId?: ID | null;
 	openedAt?: string;
 	universityId?: ID | null;
+	firstUniversityId?: ID | null;
+	secondUniversityId?: ID | null;
+	thirdUniversityId?: ID | null;
 }
 
 export type DealMessageKind = 'message' | 'note';
@@ -263,18 +307,21 @@ export interface DealActivity {
 export interface DealInput {
 	name: string;
 	contactId?: ID;
-	company?: string;
 	email?: string;
 	phone?: string;
 	amount?: number;
 	tags?: string[];
 	rating?: number;
 	date?: string;
+	followUpDate?: string;
 	scheduled?: boolean;
 	owner?: string;
 	socialMediaLink?: string;
 	consultantId?: ID;
 	universityId?: ID;
+	firstUniversityId?: ID;
+	secondUniversityId?: ID;
+	thirdUniversityId?: ID;
 }
 
 export interface PipelineStage {
@@ -282,10 +329,61 @@ export interface PipelineStage {
 	name: string;
 	color: string;
 	position: number;
+	/** Number of deals in the stage. */
+	count: number;
 	/** Share of the business's deals in this stage, 0–1. */
 	progress: number;
 	total: number;
 	deals: Deal[];
+}
+
+/** GET /crm/deals/{id}/history: one system-written change ("Stage changed from New to Contacted"). */
+export interface DealChange {
+	id: ID;
+	action: 'create' | 'update';
+	field: string | null;
+	label: string;
+	oldValue: string | null;
+	newValue: string | null;
+	author: UserSummary | null;
+	createdAt: string;
+}
+
+/** A pipeline card with a follow-up date. `id` is the deal's: it is the same record, not a copy. */
+export interface FollowUp {
+	id: ID;
+	name: string;
+	stageId: ID;
+	stageName: string;
+	stageColor: string;
+	followUpDate: string;
+	email: string | null;
+	phone: string | null;
+	socialMediaLink: string | null;
+	owner: UserSummary | null;
+	consultant: Ref | null;
+}
+
+/** GET /crm/follow-ups. `today` is in the company's timezone. */
+export interface FollowUps {
+	today: string;
+	timezone: string;
+	dueToday: FollowUp[];
+	upcoming: FollowUp[];
+}
+
+/** GET /crm/search (navbar). */
+export interface SearchHit {
+	kind: 'deal' | 'lead' | 'contact';
+	id: ID;
+	name: string;
+	detail: string | null;
+	dealId: ID | null;
+}
+
+export interface SearchResults {
+	query: string;
+	hits: SearchHit[];
 }
 
 /* ---------- Project & Board ---------- */
@@ -303,6 +401,10 @@ export interface Board {
 	taskCount: number;
 	dueDate: string | null;
 	visibility: Visibility;
+	/** Rename the board, add lists and cards. False for Viewers. */
+	canEdit: boolean;
+	/** Share, member access, visibility, delete. */
+	canManage: boolean;
 }
 
 export interface Task {
@@ -339,10 +441,6 @@ export interface BoardMember extends UserSummary {
 export interface BoardDetail extends Board {
 	lists: TaskList[];
 	members: BoardMember[];
-	/** Add lists and cards. False for Viewers. */
-	canEdit: boolean;
-	/** Share, member access, visibility. */
-	canManage: boolean;
 }
 
 export interface ChecklistItem {
@@ -358,6 +456,14 @@ export interface TaskDetail extends Task {
 	description: string | null;
 	checklist: ChecklistItem[];
 	canEdit: boolean;
+	/** Hidden from the board; restored from the board's "Archived cards". */
+	archived: boolean;
+}
+
+/** A card in the board's "Archived cards" panel. */
+export interface ArchivedTask extends Task {
+	listTitle: string;
+	archivedAt: string;
 }
 
 export interface TaskUpdate {
@@ -672,4 +778,43 @@ export interface SecuritySettings {
 	loginAlerts: boolean;
 	sessionTimeout: string;
 	passwordExpiry: string;
+}
+
+/** What a file is attached to: a CRM contact (a lead and its pipeline card) or a project card. */
+export type FileEntity = 'contact' | 'task';
+
+export interface StoredFile {
+	id: ID;
+	name: string;
+	contentType: string;
+	size: number;
+	uploadedAt: string | null;
+	uploadedBy: UserSummary | null;
+	downloadUrl: string;
+}
+
+/** `PUT uploadUrl` with exactly `headers`, then complete the upload. */
+export interface UploadTicket {
+	file: StoredFile;
+	uploadUrl: string;
+	headers: Record<string, string>;
+	expiresIn: number;
+}
+
+/** Pipeline chart totals (GET /crm/deals/stats), over the board's filters. */
+export interface DealStats {
+	measure: string;
+	groupBy: string[];
+	groups: { key: string; label: string }[];
+	/** One per value of the second grouping; a single unlabelled series without one. */
+	series: { key: string; label: string; values: number[] }[];
+	deals: number;
+}
+
+/** A user's saved search ("Favorites"); `query` is the page's URL query string. */
+export interface SavedFilter {
+	id: ID;
+	page: string;
+	name: string;
+	query: string;
 }

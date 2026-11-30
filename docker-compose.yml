@@ -18,6 +18,8 @@ services:
         API_MOCK: "false"
     environment:
       API_UPSTREAM: ${API_UPSTREAM:-http://pure-erp-api:8000}
+      STORAGE_UPSTREAM: ${STORAGE_UPSTREAM:-http://pure-erp-storage:3900}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-pure-erp-files}
     ports:
       - "${WEB_HOST_PORT:-127.0.0.1:3100}:80"
     networks: [default, pure-erp]

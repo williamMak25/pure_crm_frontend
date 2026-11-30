@@ -16,6 +16,10 @@
 		onclose: () => void;
 		children: Snippet;
 		footer?: Snippet;
+		/** Above other open dialogs (confirmations opened from inside one). */
+		raised?: boolean;
+		/** "alertdialog" for confirmations: screen readers announce it as needing an answer. */
+		role?: 'dialog' | 'alertdialog';
 		class?: string;
 	}
 
@@ -28,21 +32,25 @@
 		onclose,
 		children,
 		footer,
+		raised = false,
+		role = 'dialog',
 		class: className
 	}: Props = $props();
 </script>
 
 <Dialog
 	{open}
+	{role}
 	onOpenChange={(e) => {
 		if (!e.open) onclose();
 	}}
 >
 	<Portal>
-		<Dialog.Backdrop class="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-[1px] transition-opacity data-[state=closed]:opacity-0" />
+		<Dialog.Backdrop class="fixed inset-0 {raised ? 'z-[60]' : 'z-50'} bg-neutral-900/40 backdrop-blur-[1px] transition-opacity data-[state=closed]:opacity-0" />
 		<Dialog.Positioner
 			class={cn(
-				'fixed inset-0 z-50 flex',
+				'fixed inset-0 flex',
+				raised ? 'z-[60]' : 'z-50',
 				placement === 'center' ? 'items-end justify-center p-0 sm:items-center sm:p-4' : 'justify-end'
 			)}
 		>

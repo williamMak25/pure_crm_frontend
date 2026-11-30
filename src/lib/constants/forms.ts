@@ -2,7 +2,7 @@
  * Field schemas for every "Add New …" drawer in the Figma file (564px, two
  * 252px columns, Cancel / Save footer). Keys map 1:1 to API payload fields.
  */
-export type FieldType = 'text' | 'email' | 'tel' | 'number' | 'date' | 'select' | 'textarea';
+export type FieldType = 'text' | 'email' | 'tel' | 'url' | 'number' | 'date' | 'select' | 'textarea';
 
 export interface FormField {
 	name: string;
@@ -13,8 +13,10 @@ export interface FormField {
 	options?: string[];
 	/** Span both columns (textareas, long inputs). */
 	full?: boolean;
-	/** Options loaded at runtime instead of `options`: the business units from the API. */
-	source?: 'businesses';
+	/** Options loaded at runtime instead of `options`: the business units, or the company's consultants (value = user id). */
+	source?: 'businesses' | 'consultants';
+	/** The saved choice, kept listed even when it is no longer one of the loaded options. */
+	current?: { label: string; value: string };
 }
 
 const PAYMENT_METHODS = ['KBZ Pay', 'Wave Pay', 'AYA Pay', 'Cash', 'Bank Transfer'];
@@ -32,13 +34,13 @@ export const FORMS = {
 		status(['Active', 'Inactive', 'Archived']),
 		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Add a note' }
 	],
-	/** Leads tab. Choosing "New" sends the lead straight into the pipeline. */
+	/** Leads tab. Choosing "New" sends the lead straight into the pipeline, with its Assigned Owner as "Consultant By". */
 	lead: [
 		{ name: 'name', label: 'Lead Name', required: true, placeholder: 'Enter lead name' },
-		{ name: 'company', label: 'Company', placeholder: 'Enter company' },
+		{ name: 'socialMediaLink', label: 'Social Media Link', type: 'url', placeholder: 'https://www.facebook.com/page' },
 		{ name: 'email', label: 'Email', type: 'email', placeholder: 'name@example.com' },
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: '09 xxx xxx xxx' },
-		{ name: 'owner', label: 'Assigned Owner', placeholder: "User's full name (blank = you)" },
+		{ name: 'owner', label: 'Assigned Owner', type: 'select', source: 'consultants', placeholder: 'Select a consultant' },
 		{ name: 'followUpDate', label: 'Follow-up Date', type: 'date' },
 		status(['Open', 'Contacted', 'New', 'Lost']),
 		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Where did this lead come from?' }
@@ -47,7 +49,6 @@ export const FORMS = {
 	university: [
 		{ name: 'name', label: 'University Name', required: true, placeholder: 'Enter university name' },
 		{ name: 'country', label: 'Country', required: true, placeholder: 'Enter country' },
-		{ name: 'email', label: 'Email', type: 'email', required: true, placeholder: 'name@example.com' },
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: 'Enter phone number' },
 		status(['Active', 'Pending', 'Inactive']),
 		{ name: 'website', label: 'Website', placeholder: 'https://', full: true }

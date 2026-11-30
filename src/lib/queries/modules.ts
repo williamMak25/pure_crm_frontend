@@ -8,13 +8,17 @@ import { queryKeys } from './keys';
 
 /* ---------- CRM ---------- */
 /** `company` (the switcher's company id) only keys the cache; the API scopes by the X-Company header. */
-export const createPipelineQuery = (company: () => string) =>
+/** The board, filtered server-side. `filters` as in pipeline-search.ts `filterQuery`. */
+export const createPipelineQuery = (company: () => string, filters: () => Record<string, string | string[]> = () => ({})) =>
 	createQuery(() => {
 		const id = company();
+		const query = filters();
 		return {
-			queryKey: queryKeys.crm.pipeline(id),
-			queryFn: ({ signal }: { signal: AbortSignal }) => pipelineService.stages(signal),
+			queryKey: queryKeys.crm.pipeline(id, JSON.stringify(query)),
+			queryFn: ({ signal }: { signal: AbortSignal }) => pipelineService.stages(query, signal),
 			enabled: !!id,
+			// Changing a filter keeps the board on screen until the new one arrives.
+			placeholderData: keepPreviousData,
 			// Leads can join the board from the Leads tab at any time: always refetch when the board opens.
 			staleTime: 0
 		};
@@ -41,6 +45,20 @@ function createPipelineMutation<TVars, TData>(
 export const createAddStageMutation = (onDone?: () => void) =>
 	createPipelineMutation(pipelineService.createStage, { success: 'Pipeline stage added', onDone });
 
+/** Rename or reorder a stage (Super Admin). */
+export const createUpdateStageMutation = (opts: { success?: string; onDone?: () => void } = {}) =>
+	createPipelineMutation(
+		({ id, body }: { id: ID; body: Parameters<typeof pipelineService.updateStage>[1] }) => pipelineService.updateStage(id, body),
+		opts
+	);
+
+/** Remove a stage (Super Admin); its cards move to `moveTo` first. */
+export const createDeleteStageMutation = (onDone?: () => void) =>
+	createPipelineMutation(({ id, moveTo }: { id: ID; moveTo?: ID }) => pipelineService.removeStage(id, moveTo), {
+		success: 'Pipeline stage removed',
+		onDone
+	});
+
 export const createAddDealMutation = (onDone?: () => void) =>
 	createPipelineMutation(
 		({ stageId, body }: { stageId: ID; body: DealInput }) => pipelineService.createDeal(stageId, body),
@@ -53,14 +71,24 @@ export const createUpdateDealMutation = (opts: { success?: string; onDone?: () =
 		opts
 	);
 
-/** Drag and drop on the pipeline: optimistic, so the card lands where it was dropped right away. */
-export function createMoveDealMutation(business: () => string) {
+/**
+ * Drag and drop on the pipeline: optimistic, so the card lands where it was dropped right away.
+ * Moves run one at a time (shared scope) so quick successive drops reach the API in order, and a
+ * failed move restores the board as it was before that move.
+ */
+/**
+ * Move a card. `position` is its place among all of the stage's cards (what the API stores);
+ * `index` is where it shows in the board on screen (the same unless the board is filtered).
+ * `boardKey` is the shown board's cache key, which is updated at once.
+ */
+export function createMoveDealMutation(boardKey: () => readonly unknown[]) {
 	const client = useQueryClient();
 	return createMutation(() => ({
-		mutationFn: ({ id, stageId, position }: { id: ID; stageId: ID; position: number }) =>
+		scope: { id: 'pipeline-move' },
+		mutationFn: ({ id, stageId, position }: { id: ID; stageId: ID; position: number; index?: number }) =>
 			pipelineService.updateDeal(id, { stageId, position }),
-		onMutate: async ({ id, stageId, position }) => {
-			const key = queryKeys.crm.pipeline(business());
+		onMutate: async ({ id, stageId, position, index = position }) => {
+			const key = boardKey();
 			await client.cancelQueries({ queryKey: key });
 			const prev = client.getQueryData<PipelineStage[]>(key);
 			const deal = prev?.flatMap((s) => s.deals).find((d) => d.id === id);
@@ -70,8 +98,9 @@ export function createMoveDealMutation(business: () => string) {
 					prev.map((s) => {
 						const rest = s.deals.filter((d) => d.id !== id);
 						if (s.id !== stageId) return { ...s, deals: rest };
-						const at = Math.min(position, rest.length);
-						return { ...s, deals: [...rest.slice(0, at), { ...deal, stageId }, ...rest.slice(at)] };
+						const at = Math.min(index, rest.length);
+						const deals = [...rest.slice(0, at), { ...deal, stageId }, ...rest.slice(at)];
+						return { ...s, deals, count: deals.length };
 					})
 				);
 			}
@@ -79,7 +108,7 @@ export function createMoveDealMutation(business: () => string) {
 		},
 		onError: (e: Error, _v, ctx) => {
 			if (ctx?.prev) client.setQueryData(ctx.key, ctx.prev);
-			toast.error(e.message);
+			toast.error(`Could not move the card: ${e.message}. It is back where it was.`);
 		},
 		// Totals, progress and the stage-change note come from the server.
 		onSettled: () => client.invalidateQueries({ queryKey: queryKeys.crm.all })
@@ -109,6 +138,10 @@ export function createLeadStatusMutation(onopen: (dealId: string) => void) {
 	}));
 }
 
+/** Delete a lead from the Leads tab (its pipeline card goes with it). */
+export const createDeleteLeadMutation = () =>
+	createPipelineMutation((id: ID) => leadService.remove(id), { success: 'Lead deleted' });
+
 export const createDeleteDealMutation = () =>
 	createPipelineMutation((id: ID) => pipelineService.removeDeal(id), { success: 'Deal deleted' });
 
@@ -123,14 +156,50 @@ export const createDealQuery = (id: () => ID | null) =>
 		};
 	});
 
-export const createCrmPeopleQuery = (company: () => string) =>
+export const createCrmPeopleQuery = (company: () => string, enabled: () => boolean = () => true) =>
 	createQuery(() => {
 		const id = company();
 		return {
 			queryKey: queryKeys.crm.people(id),
 			queryFn: () => pipelineService.people(),
-			enabled: !!id,
+			enabled: !!id && enabled(),
 			staleTime: STALE.reference
+		};
+	});
+
+/** The card's system-written change history ("Log Note" tab). */
+export const createDealHistoryQuery = (id: () => ID | null) =>
+	createQuery(() => {
+		const dealId = id();
+		return {
+			queryKey: queryKeys.crm.history(dealId ?? ''),
+			queryFn: ({ signal }: { signal: AbortSignal }) => pipelineService.history(dealId!, signal),
+			enabled: !!dealId
+		};
+	});
+
+/** Follow-up tab. Any pipeline change invalidates `crm`, so this stays in step with the board. */
+export const createFollowUpsQuery = (company: () => string) =>
+	createQuery(() => {
+		const id = company();
+		return {
+			queryKey: queryKeys.crm.followUps(id),
+			queryFn: ({ signal }: { signal: AbortSignal }) => pipelineService.followUps(signal),
+			enabled: !!id,
+			staleTime: 0
+		};
+	});
+
+/** Navbar search. Runs from 2 characters; keeps the previous results while the next ones load. */
+export const createCrmSearchQuery = (company: () => string, q: () => string, enabled: () => boolean) =>
+	createQuery(() => {
+		const [id, term] = [company(), q().trim()];
+		return {
+			queryKey: queryKeys.crm.search(id, term),
+			queryFn: ({ signal }: { signal: AbortSignal }) => pipelineService.search(term, signal),
+			enabled: !!id && term.length >= 2 && enabled(),
+			placeholderData: keepPreviousData,
+			staleTime: 30_000
 		};
 	});
 
@@ -327,4 +396,48 @@ export function createSaveSecurityMutation() {
 		},
 		onError: (e: Error) => toast.error(e.message)
 	}));
+}
+
+/** Pipeline chart totals for the current filters and grouping. */
+export const createDealStatsQuery = (company: () => string, query: () => Record<string, string | string[]>, enabled: () => boolean) =>
+	createQuery(() => {
+		const id = company();
+		const q = query();
+		return {
+			queryKey: queryKeys.crm.stats(id, JSON.stringify(q)),
+			queryFn: ({ signal }: { signal: AbortSignal }) => pipelineService.stats(q, signal),
+			enabled: !!id && enabled(),
+			placeholderData: keepPreviousData
+		};
+	});
+
+/** The signed-in user's saved searches on a page ("Favorites"). */
+export const createSavedFiltersQuery = (company: () => string, page: string) =>
+	createQuery(() => {
+		const id = company();
+		return {
+			queryKey: queryKeys.crm.savedFilters(id, page),
+			queryFn: ({ signal }: { signal: AbortSignal }) => pipelineService.savedFilters(page, signal),
+			enabled: !!id
+		};
+	});
+
+export function createSavedFilterMutations(company: () => string, page: string) {
+	const client = useQueryClient();
+	const refresh = () => client.invalidateQueries({ queryKey: queryKeys.crm.savedFilters(company(), page) });
+	return {
+		save: createMutation(() => ({
+			mutationFn: ({ name, query }: { name: string; query: string }) => pipelineService.saveFilter({ page, name, query }),
+			onSuccess: (saved) => {
+				refresh();
+				toast.success(`Saved “${saved.name}”`);
+			},
+			onError: (e: Error) => toast.error(e.message)
+		})),
+		remove: createMutation(() => ({
+			mutationFn: (id: ID) => pipelineService.deleteSavedFilter(id),
+			onSuccess: refresh,
+			onError: (e: Error) => toast.error(e.message)
+		}))
+	};
 }

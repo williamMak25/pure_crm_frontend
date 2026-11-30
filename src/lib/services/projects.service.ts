@@ -1,5 +1,6 @@
 import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import type {
+	ArchivedTask,
 	Board,
 	BoardAccess,
 	BoardDetail,
@@ -36,6 +37,11 @@ export const boardService = {
 		http.post<TaskDetail>(`${ENDPOINTS.tasks}/${taskId}/move`, { listId, position }),
 	copyTask: (taskId: ID) => http.post<Task>(`${ENDPOINTS.tasks}/${taskId}/copy`),
 	archiveTask: (taskId: ID) => http.post<void>(`${ENDPOINTS.tasks}/${taskId}/archive`),
+	restoreTask: (taskId: ID) => http.post<void>(`${ENDPOINTS.tasks}/${taskId}/restore`),
+	archived: (boardId: ID, signal?: AbortSignal) =>
+		http.get<ArchivedTask[]>(`${ENDPOINTS.boards}/${boardId}/archived`, undefined, signal),
+	/** For good, with its checklist, comments and attachments. */
+	deleteTask: (taskId: ID) => http.delete<void>(`${ENDPOINTS.tasks}/${taskId}`),
 
 	addChecklistItem: (taskId: ID, text: string) =>
 		http.post<ChecklistItem>(`${ENDPOINTS.tasks}/${taskId}/checklist`, { text }),

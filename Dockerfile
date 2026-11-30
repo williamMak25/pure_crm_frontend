@@ -25,8 +25,10 @@ RUN npm run build
 
 
 FROM nginx:1.29-alpine AS prod
-# Backend the /api proxy forwards to; templates/*.template are envsubst'ed on start.
-ENV API_UPSTREAM=http://host.docker.internal:8100
+# Backend the /api proxy forwards to, and the file store for /<bucket>/; templates/*.template are envsubst'ed on start.
+ENV API_UPSTREAM=http://host.docker.internal:8100 \
+    STORAGE_UPSTREAM=http://pure-erp-storage:3900 \
+    STORAGE_BUCKET=pure-erp-files
 COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/build /usr/share/nginx/html
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \

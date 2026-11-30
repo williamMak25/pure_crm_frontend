@@ -4,6 +4,7 @@
   import { QueryClientProvider } from "@tanstack/svelte-query";
   import { Toaster } from "svelte-sonner";
   import Navbar from "#lib/components/layout/Navbar.svelte";
+  import ConfirmDialog from "#lib/components/ui/modal/ConfirmDialog.svelte";
   import Sidebar from "#lib/components/layout/Sidebar.svelte";
   import { createAppQueryClient } from "#lib/queries/client.ts";
   import type { LayoutProps } from "./$types";
@@ -65,4 +66,5 @@
     </div>
   {/if}
   <Toaster position="top-right" richColors closeButton />
+  <ConfirmDialog />
 </QueryClientProvider>

@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { FormField } from '#lib/constants/forms.ts';
 	import { createBusinessesQuery } from '#lib/queries/dashboard.ts';
+	import { createCrmPeopleQuery } from '#lib/queries/modules.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { canBeConsultant } from '#lib/utils/permissions.ts';
 	import { toPayload, validate, type FormErrors, type FormValues } from '#lib/utils/validation.ts';
 	import Button from '../ui/button/Button.svelte';
 	import Input from '../ui/input/Input.svelte';
@@ -36,9 +39,19 @@
 		width = 564
 	}: Props = $props();
 
-	// Business dropdowns list the business units from Company Management.
+	// Business dropdowns list the business units from Company Management; consultant dropdowns the
+	// company's Consultants, Admins and Super Admins.
 	const businesses = createBusinessesQuery();
-	const optionsFor = (f: FormField) => (f.source === 'businesses' ? (businesses.data ?? []).map((b) => b.name) : (f.options ?? []));
+	const people = createCrmPeopleQuery(
+		() => ui.companyId,
+		() => fields.some((f) => f.source === 'consultants')
+	);
+	function optionsFor(f: FormField) {
+		if (f.source === 'businesses') return (businesses.data ?? []).map((b) => b.name);
+		if (f.source !== 'consultants') return f.options ?? [];
+		const options = (people.data ?? []).filter(canBeConsultant).map((p) => ({ label: `${p.name} (${p.role})`, value: p.id }));
+		return f.current && !options.some((o) => o.value === f.current!.value) ? [f.current, ...options] : options;
+	}
 
 	const blank = () => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? ''])) as FormValues;
 	let values = $state<FormValues>(blank());
@@ -83,7 +96,7 @@
 						label={f.label}
 						required={f.required}
 						options={optionsFor(f)}
-						placeholder={`Select ${f.label.toLowerCase()}`}
+						placeholder={f.placeholder ?? `Select ${f.label.toLowerCase()}`}
 						error={liveErrors[f.name]}
 					/>
 				{:else if f.type === 'textarea'}
@@ -94,7 +107,7 @@
 						label={f.label}
 						required={f.required}
 						type={f.type ?? 'text'}
-						inputmode={f.type === 'number' ? 'decimal' : undefined}
+						inputmode={f.type === 'number' ? 'decimal' : f.type === 'url' ? 'url' : undefined}
 						placeholder={f.placeholder}
 						error={liveErrors[f.name]}
 					/>

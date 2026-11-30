@@ -26,15 +26,23 @@ export const queryKeys = {
 	},
 	crm: {
 		all: ['crm'] as const,
-		pipeline: (business: string) => ['crm', 'pipeline', { business }] as const,
+		/** Without `filters`, matches every filtered board of the company too (partial key). */
+		pipeline: (business: string, filters?: string) => ['crm', 'pipeline', filters === undefined ? { business } : { business, filters }] as const,
+		stats: (business: string, query: string) => ['crm', 'stats', business, query] as const,
+		savedFilters: (business: string, page: string) => ['crm', 'saved-filters', business, page] as const,
 		deal: (id: ID) => ['crm', 'deal', id] as const,
 		messages: (id: ID, kind?: string, search?: string) => ['crm', 'deal', id, 'messages', { kind, search }] as const,
 		activities: (id: ID) => ['crm', 'deal', id, 'activities'] as const,
-		people: (business: string) => ['crm', 'people', business] as const
+		history: (id: ID) => ['crm', 'deal', id, 'history'] as const,
+		people: (business: string) => ['crm', 'people', business] as const,
+		followUps: (business: string) => ['crm', 'follow-ups', business] as const,
+		search: (business: string, q: string) => ['crm', 'search', business, q] as const
 	},
+	files: (entity: string, id: ID) => ['files', entity, id] as const,
 	boards: {
 		all: ['boards'] as const,
 		detail: (id: ID) => ['boards', 'detail', id] as const,
+		archived: (id: ID) => ['boards', 'archived', id] as const,
 		task: (id: ID) => ['boards', 'task', id] as const,
 		comments: (id: ID) => ['boards', 'task', id, 'comments'] as const,
 		candidates: (id: ID) => ['boards', 'candidates', id] as const

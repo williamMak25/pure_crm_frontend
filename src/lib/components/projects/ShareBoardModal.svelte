@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { createBoardCandidatesQuery, type BoardMutations } from '#lib/queries/projects.ts';
 	import type { BoardAccess, BoardMember } from '#lib/types/index.ts';
 	import Avatar from '../ui/avatar/Avatar.svelte';
@@ -44,7 +45,9 @@
 
 	function onaccess(m: BoardMember, value: string) {
 		if (value === 'remove') {
-			if (confirm(`Remove ${m.name} from this board?`)) mutations.removeMember.mutate(m.memberId);
+			confirmAction({ title: 'Remove from board?', message: `${m.name} will lose access to this board.`, confirmLabel: 'Remove' }).then(
+				(ok) => ok && mutations.removeMember.mutate(m.memberId)
+			);
 		} else if (value !== m.access) {
 			mutations.updateMember.mutate({ memberId: m.memberId, access: value as BoardAccess });
 		}

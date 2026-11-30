@@ -22,6 +22,16 @@ export const createBoardDetailQuery = (id: () => ID | null | undefined) =>
 		};
 	});
 
+export const createArchivedTasksQuery = (id: () => ID, enabled: () => boolean) =>
+	createQuery(() => {
+		const boardId = id();
+		return {
+			queryKey: queryKeys.boards.archived(boardId),
+			queryFn: ({ signal }: { signal: AbortSignal }) => boardService.archived(boardId, signal),
+			enabled: !!boardId && enabled()
+		};
+	});
+
 export const createTaskQuery = (id: () => ID | null) =>
 	createQuery(() => {
 		const taskId = id();
@@ -65,6 +75,34 @@ export function createCreateBoardMutation(onDone?: () => void) {
 	}));
 }
 
+/** Rename / delete a board, from the board list or the board itself. */
+export function createBoardActions() {
+	const client = useQueryClient();
+	const refresh = () => {
+		client.invalidateQueries({ queryKey: queryKeys.boards.all });
+		client.invalidateQueries({ queryKey: queryKeys.resource.all(BOARDS) });
+	};
+	return {
+		rename: createMutation(() => ({
+			mutationFn: ({ id, title }: { id: ID; title: string }) => boardService.updateBoard(id, { title }),
+			onSuccess: () => {
+				refresh();
+				toast.success('Board renamed');
+			},
+			onError: (e: Error) => toast.error(e.message)
+		})),
+		remove: createMutation(() => ({
+			mutationFn: (id: ID) => boardService.remove(id),
+			onSuccess: (_d, id) => {
+				client.removeQueries({ queryKey: queryKeys.boards.detail(id) });
+				client.invalidateQueries({ queryKey: queryKeys.resource.all(BOARDS) });
+				toast.success('Board deleted');
+			},
+			onError: (e: Error) => toast.error(e.message)
+		}))
+	};
+}
+
 /**
  * Every board and card mutation. Each one refreshes the board(s), the open card and the board list
  * (task counts / status there come from the cards).
@@ -94,6 +132,8 @@ export function createBoardMutations(boardId: () => ID) {
 		updateTask: mutation(({ taskId, body }: { taskId: ID; body: TaskUpdate }) => boardService.updateTask(taskId, body)),
 		copyTask: mutation((taskId: ID) => boardService.copyTask(taskId), 'Card copied'),
 		archiveTask: mutation((taskId: ID) => boardService.archiveTask(taskId), 'Card archived'),
+		restoreTask: mutation((taskId: ID) => boardService.restoreTask(taskId), 'Card restored'),
+		deleteTask: mutation((taskId: ID) => boardService.deleteTask(taskId), 'Card deleted'),
 		moveTask: createMutation(() => ({
 			mutationFn: ({ taskId, toListId, position }: { taskId: ID; toListId: ID; position?: 'top' | 'bottom' | number }) =>
 				boardService.moveTask(taskId, toListId, position),

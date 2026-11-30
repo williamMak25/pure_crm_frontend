@@ -6,16 +6,19 @@
 		createAddActivityMutation,
 		createCrmPeopleQuery,
 		createDealActivitiesQuery,
+		createDealHistoryQuery,
 		createDealMessagesQuery,
 		createDeleteActivityMutation,
 		createSendMessageMutation,
 		createToggleActivityMutation
 	} from '#lib/queries/modules.ts';
-	import type { ActivityKind, DealDetail, DealMessage } from '#lib/types/index.ts';
+	import type { ActivityKind, DealChange, DealDetail, DealMessage } from '#lib/types/index.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { debounced } from '#lib/utils/debounce.svelte.ts';
 	import { formatDate } from '#lib/utils/format.ts';
 	import { cn } from '#lib/utils/cn.ts';
+	import { createFilesQuery } from '#lib/queries/files.ts';
+	import FileAttachments from '../files/FileAttachments.svelte';
 	import Avatar from '../ui/avatar/Avatar.svelte';
 	import Button from '../ui/button/Button.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
@@ -24,22 +27,38 @@
 	import Skeleton from '../ui/skeleton/Skeleton.svelte';
 	import EmptyState from '../ui/state/EmptyState.svelte';
 
-	// Figma "Edit Pipeline" right card: search, link / lock, then Send Message · Long Note · Activity.
-	let { deal, locked = $bindable(false) }: { deal: DealDetail; locked?: boolean } = $props();
+	// Figma "Edit Pipeline" right card: search, link / lock, then Send Message · Log Note · Activity.
+	// `readonly`: roles without CRM update (e.g. Consultant) can read the timeline but not write to it.
+	let { deal, locked = $bindable(false), readonly = false }: { deal: DealDetail; locked?: boolean; readonly?: boolean } = $props();
 
-	type Tab = 'message' | 'note' | 'activity';
-	let tab = $state<Tab>('message');
+	/**
+	 * "Send Message" is switched off for now. Its composer, API and stored messages are kept: set this
+	 * back to true to bring the tab back. While it is off, past messages still show under Log Note.
+	 */
+	const SEND_MESSAGE_ENABLED = false;
+
+	type Tab = 'message' | 'note' | 'activity' | 'files';
+	// Files are the lead's (shared with the Leads tab); the count comes from the same cached list.
+	const files = createFilesQuery(() => ({ type: 'contact', id: deal.contactId }));
+	const TABS = $derived([
+		...(SEND_MESSAGE_ENABLED ? [{ v: 'message' as Tab, l: 'Send Message' }] : []),
+		{ v: 'note' as Tab, l: 'Log Note' },
+		{ v: 'activity' as Tab, l: 'Activity' },
+		{ v: 'files' as Tab, l: files.data?.length ? `Files (${files.data.length})` : 'Files' }
+	]);
+	let tab = $state<Tab>(SEND_MESSAGE_ENABLED ? 'message' : 'note');
 	let search = $state('');
 	const term = debounced(() => search);
 
 	const me = createMeQuery();
 	const people = createCrmPeopleQuery(() => ui.companyId);
-	// "Send Message" shows the whole timeline; "Long Note" only the notes.
+	// "Send Message" shows the whole timeline; "Log Note" the notes plus the change history.
 	const messages = createDealMessagesQuery(
 		() => deal.id,
-		() => (tab === 'note' ? 'note' : undefined),
+		() => (SEND_MESSAGE_ENABLED && tab === 'note' ? 'note' : undefined),
 		() => term.current
 	);
+	const changes = createDealHistoryQuery(() => deal.id);
 	const activities = createDealActivitiesQuery(() => deal.id);
 
 	/* ---------- composers ---------- */
@@ -68,16 +87,36 @@
 	const timeLabel = (iso: string) =>
 		new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-	// Group by calendar day for the "── Sep 12 2026 ──" separators.
+	// Dates in the change history are stored as "2026-11-30" (or full ISO for "Created on").
+	const DATE_FIELDS = new Set(['follow_up_date', 'expected_date']);
+	const changeValue = (c: DealChange, v: string | null) => {
+		if (!v) return 'empty';
+		if (c.field && DATE_FIELDS.has(c.field)) return formatDate(v);
+		if (c.field === 'opened_at') return timeLabel(v);
+		if (c.field === 'rating') return `${v} ★`;
+		return v;
+	};
+	const changeMatches = (c: DealChange, q: string) =>
+		[c.label, c.oldValue, c.newValue, c.author?.name].some((v) => v?.toLowerCase().includes(q));
+
+	type Entry = { kind: 'message'; at: string; msg: DealMessage } | { kind: 'change'; at: string; change: DealChange };
+	// Newest first, grouped by calendar day for the "── Sep 12 2026 ──" separators.
 	const grouped = $derived.by(() => {
-		const out: { day: string; items: DealMessage[] }[] = [];
-		for (const msg of messages.data ?? []) {
-			const day = dayLabel(msg.createdAt);
+		const q = term.current.trim().toLowerCase();
+		const entries: Entry[] = (messages.data ?? []).map((msg) => ({ kind: 'message', at: msg.createdAt, msg }));
+		if (tab === 'note') {
+			for (const change of changes.data ?? []) if (!q || changeMatches(change, q)) entries.push({ kind: 'change', at: change.createdAt, change });
+			entries.sort((a, b) => b.at.localeCompare(a.at));
+		}
+		const out: { day: string; items: Entry[] }[] = [];
+		for (const entry of entries) {
+			const day = dayLabel(entry.at);
 			if (out.at(-1)?.day !== day) out.push({ day, items: [] });
-			out.at(-1)!.items.push(msg);
+			out.at(-1)!.items.push(entry);
 		}
 		return out;
 	});
+	const timelinePending = $derived(messages.isPending || (tab === 'note' && changes.isPending));
 
 	async function copyLink() {
 		const url = `${window.location.origin}/crm/pipeline?deal=${deal.id}`;
@@ -94,6 +133,31 @@
 	<div class="flex items-center gap-3 text-sm text-neutral-400" role="separator">
 		<span class="h-px flex-1 bg-neutral-200"></span>{label}<span class="h-px flex-1 bg-neutral-200"></span>
 	</div>
+{/snippet}
+
+{#snippet change(c: DealChange)}
+	<article class="flex gap-2.5" aria-label="Change by {c.author?.name ?? 'a former user'}">
+		<Avatar src={c.author?.avatar} name={c.author?.name ?? 'Someone'} size={32} />
+		<div class="flex min-w-0 flex-col gap-1">
+			<p class="flex flex-wrap items-baseline gap-2 text-sm text-neutral-800">
+				{c.author?.name ?? 'Former user'}
+				<time datetime={c.createdAt} class="text-xs text-brand-600">{timeLabel(c.createdAt)}</time>
+			</p>
+			{#if c.action === 'create'}
+				<span class="flex flex-wrap items-center gap-1.5 text-sm text-neutral-700">
+					<Icon name="plus" size={14} class="text-neutral-500" />{c.label}
+				</span>
+			{:else}
+				<span class="flex flex-wrap items-center gap-1.5 text-sm text-neutral-700">
+					<Icon name="activity" size={14} class="text-neutral-500" />
+					<span class="font-medium text-neutral-800">{c.label}:</span>
+					<span class={cn(!c.oldValue && 'text-neutral-400 italic', 'break-all')}>{changeValue(c, c.oldValue)}</span>
+					<Icon name="arrowRight" size={14} class="text-neutral-500" />
+					<span class={cn(!c.newValue && 'text-neutral-400 italic', 'break-all')}>{changeValue(c, c.newValue)}</span>
+				</span>
+			{/if}
+		</div>
+	</article>
 {/snippet}
 
 {#snippet entry(msg: DealMessage)}
@@ -123,14 +187,20 @@
 	</article>
 {/snippet}
 
-<section class="flex min-h-[520px] flex-col gap-4 rounded-xl bg-white p-4" aria-label="Deal timeline">
+<!-- Fixed height: the header, tabs and composer stay put and only the list below scrolls
+     (sticky on wide screens, so it stays beside the form while that scrolls). -->
+<section
+	class="flex h-[min(680px,75dvh)] min-h-0 flex-col gap-4 rounded-xl bg-white p-4 lg:sticky lg:top-0 lg:h-[min(760px,calc(92dvh-8rem))]"
+	aria-label="Deal timeline"
+>
 	<div class="flex items-center gap-3">
-		<Input bind:value={search} type="search" size="sm" appearance="subtle" icon="search" placeholder="Search" class="flex-1" aria-label="Search messages and notes" />
+		<Input bind:value={search} type="search" size="sm" appearance="subtle" icon="search" placeholder="Search notes and changes" class="flex-1" aria-label="Search notes and changes" />
 		<button type="button" class="grid size-9 place-items-center rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50" aria-label="Copy link to this deal" title="Copy link to this deal" onclick={copyLink}>
 			<Icon name="link" size={18} />
 		</button>
 		<button
 			type="button"
+			hidden={readonly}
 			class={cn('grid size-9 place-items-center rounded-lg border', locked ? 'border-brand-500 text-brand-600' : 'border-neutral-200 text-neutral-700 hover:bg-neutral-50')}
 			aria-pressed={locked}
 			aria-label={locked ? 'Unlock editing' : 'Lock editing'}
@@ -141,15 +211,41 @@
 		</button>
 	</div>
 
-	<div role="tablist" class="grid grid-cols-3 gap-3">
-		{#each [{ v: 'message', l: 'Send Message' }, { v: 'note', l: 'Long Note' }, { v: 'activity', l: 'Activity' }] as t (t.v)}
-			<Button role="tab" aria-selected={tab === t.v} size="md" variant={tab === t.v ? 'tab-active' : 'tab'} onclick={() => (tab = t.v as Tab)}>{t.l}</Button>
+	<div role="tablist" class={cn('grid shrink-0 gap-2', TABS.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+		{#each TABS as t (t.v)}
+			<Button role="tab" aria-selected={tab === t.v} size="md" variant={tab === t.v ? 'tab-active' : 'tab'} onclick={() => (tab = t.v)}>{t.l}</Button>
 		{/each}
 	</div>
 
-	{#if tab === 'activity'}
+	{#if tab === 'files'}
+		<div class="scrollbar-thin -mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
+			{#if deal.contactId}
+				<FileAttachments entityType="contact" entityId={deal.contactId} canEdit={!readonly} bare />
+			{:else}
+				<p class="text-sm text-neutral-500">Save the card's contact details first, then add files.</p>
+			{/if}
+		</div>
+	{:else if tab === 'activity' && readonly}
+		<div class="scrollbar-thin -mr-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-2">
+			<h3 class="text-sm font-medium text-neutral-800">Planned activities</h3>
+			{#if activities.isPending}
+				<Skeleton height="40px" rounded="lg" />
+			{:else if !activities.data?.length}
+				<p class="text-sm text-neutral-500">Nothing planned yet.</p>
+			{:else}
+				<ul class="flex flex-col gap-2">
+					{#each activities.data as a (a.id)}
+						<li class="flex flex-col rounded-lg border border-neutral-100 px-3 py-2 text-sm">
+							<span class={cn('text-neutral-800', a.done && 'text-neutral-400 line-through')}>{a.kind}: {a.summary}</span>
+							<span class="text-xs text-neutral-500">{a.dueDate ? `Due ${formatDate(a.dueDate)}` : 'No due date'}{a.assignedTo ? ` · ${a.assignedTo.name}` : ''}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	{:else if tab === 'activity'}
 		<form
-			class="flex flex-1 flex-col gap-4"
+			class="scrollbar-thin -mr-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-2"
 			onsubmit={(e) => {
 				e.preventDefault();
 				addActivity.mutate({
@@ -225,7 +321,9 @@
 			</div>
 		</form>
 	{:else}
-		{#if tab === 'message'}
+		{#if readonly}
+			<!-- View-only roles: no composer. -->
+		{:else if tab === 'message' && SEND_MESSAGE_ENABLED}
 			<form
 				class="flex gap-2.5"
 				onsubmit={(e) => {
@@ -274,15 +372,22 @@
 			</form>
 		{/if}
 
-		<div class="flex flex-col gap-4">
-			{#if messages.isPending}
+		<div class="scrollbar-thin -mr-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-2" aria-live="polite" tabindex="-1" aria-label="Log">
+			{#if timelinePending}
 				{#each Array(3) as _, i (i)}<Skeleton height="56px" rounded="lg" />{/each}
+			{:else if messages.isError || (tab === 'note' && changes.isError)}
+				<p class="text-sm text-brand-600">Could not load the log. <button type="button" class="underline" onclick={() => (messages.refetch(), changes.refetch())}>Try again</button></p>
 			{:else if !grouped.length}
-				<EmptyState title={term.current ? 'Nothing matches your search' : tab === 'note' ? 'No notes yet' : 'No messages yet'} description="New entries will appear here." />
+				<EmptyState
+					title={term.current ? 'Nothing matches your search' : tab === 'note' ? 'No notes or changes yet' : 'No messages yet'}
+					description={tab === 'note' ? 'Notes you log and every change to this card will appear here.' : 'New entries will appear here.'}
+				/>
 			{:else}
 				{#each grouped as g (g.day)}
 					{@render separator(g.day)}
-					{#each g.items as msg (msg.id)}{@render entry(msg)}{/each}
+					{#each g.items as item (item.kind === 'message' ? item.msg.id : item.change.id)}
+						{#if item.kind === 'message'}{@render entry(item.msg)}{:else}{@render change(item.change)}{/if}
+					{/each}
 				{/each}
 			{/if}
 		</div>

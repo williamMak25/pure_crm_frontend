@@ -40,6 +40,7 @@ export const MODULE_TABS = {
 		{ label: 'Contact List', href: '/crm/contacts' },
 		{ label: 'Leads', href: '/crm/leads' },
 		{ label: 'Pipeline', href: '/crm/pipeline' },
+		{ label: 'Follow-up', href: '/crm/follow-ups' },
 		{ label: 'Universities', href: '/crm/universities' },
 		{ label: 'Consultant', href: '/crm/consultants' }
 	],

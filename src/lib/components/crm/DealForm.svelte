@@ -1,20 +1,27 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import { createCrmPeopleQuery } from '#lib/queries/modules.ts';
 	import { createListQuery } from '#lib/queries/resource.ts';
-	import { consultantService, universityService } from '#lib/services/index.ts';
+	import { universityService } from '#lib/services/index.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import type { DealDetail, DealInput, DealUpdate } from '#lib/types/index.ts';
+	import { can, canBeConsultant } from '#lib/utils/permissions.ts';
+	import { normalizeSocialLink, socialLinkError } from '#lib/utils/social.ts';
 	import Button from '../ui/button/Button.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
+	import DateField, { dateError } from '../ui/input/DateField.svelte';
 	import Input from '../ui/input/Input.svelte';
+	import Combobox from '../ui/select/Combobox.svelte';
 	import Select from '../ui/select/Select.svelte';
+	import SalesPersonDialog from './SalesPersonDialog.svelte';
+	import SocialLink from './SocialLink.svelte';
 
 	// Figma "Edit Pipeline" left card: contact details, owner, tags and the lead's university.
 	// Without `deal` it is the "Add Deal" form for a stage.
 	interface Props {
 		deal?: DealDetail;
-		/** Lock button in the timeline header makes the form read-only. */
+		/** Lock button in the timeline header (or a read-only role) makes the form read-only. */
 		locked?: boolean;
 		saving?: boolean;
 		oncreate?: (body: DealInput) => Promise<unknown>;
@@ -23,11 +30,13 @@
 	}
 	let { deal, locked = false, saving = false, oncreate, onupdate, oncancel }: Props = $props();
 
-	// Pickers list the selected company's people, consultants and universities.
+	// Pickers list the selected company's people (users) and universities.
+	const me = createMeQuery();
 	const people = createCrmPeopleQuery(() => ui.companyId);
-	const listParams = { pageSize: 100, status: 'Active' };
-	const consultants = createListQuery(() => ({ name: 'consultants', service: consultantService, params: listParams }));
-	const universities = createListQuery(() => ({ name: 'universities', service: universityService, params: listParams }));
+	const universities = createListQuery(() => ({ name: 'universities', service: universityService, params: { pageSize: 100, status: 'Active' } }));
+	// Adding a salesperson creates a user (Settings → Add User), so it needs that permission.
+	const canAddPeople = $derived(can(me.data, 'settings', 'create'));
+	let addingPerson = $state(false);
 
 	// "2026-10-14T13:45:00Z" ⇄ the local "2026-10-14T20:15" a datetime-local input needs.
 	const toLocalInput = (iso: string) => {
@@ -44,59 +53,98 @@
 			openedAt: d ? toLocalInput(d.openedAt) : '',
 			consultantId: d?.consultant?.id ?? '',
 			owner: d?.owner?.id ?? '',
+			followUpDate: d?.followUpDate ?? '',
 			date: d?.date ?? '',
 			tags: [...(d?.tags ?? [])],
-			universityId: d?.university?.id ?? ''
+			universityId: d?.university?.id ?? '',
+			firstUniversityId: d?.firstUniversity?.id ?? '',
+			secondUniversityId: d?.secondUniversity?.id ?? '',
+			thirdUniversityId: d?.thirdUniversity?.id ?? ''
 		};
 	}
 	// The parent re-keys this component when the saved deal changes.
+	const initial = fromDeal(untrack(() => deal));
 	let form = $state(fromDeal(untrack(() => deal)));
 	let tagDraft = $state('');
-	let error = $state('');
-	const dirty = $derived(!deal || JSON.stringify(form) !== JSON.stringify(fromDeal(deal)));
+	let submitted = $state(false);
+	const dirty = $derived(!deal || JSON.stringify(form) !== JSON.stringify(initial));
+
+	const errors = $derived({
+		contact: form.contact.trim() ? '' : 'Contact is required',
+		socialMediaLink: socialLinkError(normalizeSocialLink(form.socialMediaLink)),
+		followUpDate: dateError(form.followUpDate),
+		date: dateError(form.date)
+	});
+	const shown = (key: keyof typeof errors) => (submitted || key !== 'contact' ? errors[key] || undefined : undefined);
 
 	function addTag() {
 		const tag = tagDraft.trim();
 		if (tag && !form.tags.includes(tag)) form.tags.push(tag);
 		tagDraft = '';
 	}
-	// One university per lead. Keep the saved one listed even if it is no longer active.
-	const universityOptions = $derived.by(() => {
-		const items = (universities.data?.items ?? []).map((u) => ({ label: u.name, value: u.id }));
-		const saved = deal?.university;
-		return saved && !items.some((o) => o.value === saved.id) ? [{ label: saved.name, value: saved.id }, ...items] : items;
+	const personOptions = $derived((people.data ?? []).map((p) => ({ label: p.name, value: p.id, hint: p.role })));
+	// "Consultant By" (the lead's Assigned Owner) is a Consultant, Admin or Super Admin. Keep the saved
+	// one listed even if they have left the company or changed role since.
+	const consultantOptions = $derived.by(() => {
+		const options = (people.data ?? []).filter(canBeConsultant).map((p) => ({ label: p.name, value: p.id, hint: p.role }));
+		const saved = deal?.consultant;
+		return saved && !options.some((o) => o.value === saved.id) ? [{ label: saved.name, value: saved.id, hint: 'Current' }, ...options] : options;
 	});
+	// Saved universities stay listed even if they are no longer active.
+	const activeUniversities = $derived((universities.data?.items ?? []).map((u) => ({ label: u.name, value: u.id })));
+	const withSaved = (saved: { id: string; name: string } | null | undefined, items: { label: string; value: string }[]) =>
+		saved && !items.some((o) => o.value === saved.id) ? [{ label: saved.name, value: saved.id }, ...items] : items;
+	const universityOptions = $derived(withSaved(deal?.university, activeUniversities));
+	// 1st / 2nd / 3rd priority (the lead's, shared with the Leads tab): one university per priority.
+	const PRIORITIES = [
+		{ key: 'firstUniversityId', saved: 'firstUniversity', label: '1st Priority University' },
+		{ key: 'secondUniversityId', saved: 'secondUniversity', label: '2nd Priority University' },
+		{ key: 'thirdUniversityId', saved: 'thirdUniversity', label: '3rd Priority University' }
+	] as const;
+	const priorityOptions = (key: (typeof PRIORITIES)[number]['key'], saved: (typeof PRIORITIES)[number]['saved']) =>
+		withSaved(deal?.[saved], activeUniversities).filter((o) => !PRIORITIES.some((p) => p.key !== key && form[p.key] === o.value));
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		error = form.contact.trim() ? '' : 'Contact is required';
-		if (error) return;
+		submitted = true;
+		if (Object.values(errors).some(Boolean)) return;
 		const blank = (v: string) => v.trim() || null;
+		const link = normalizeSocialLink(form.socialMediaLink);
+		form.socialMediaLink = link;
 		try {
 			if (deal) {
 				await onupdate?.({
 					contact: form.contact.trim(),
 					email: blank(form.email),
 					phone: blank(form.phone),
-					socialMediaLink: blank(form.socialMediaLink),
-					openedAt: form.openedAt ? new Date(form.openedAt).toISOString() : undefined,
+					socialMediaLink: link || null,
+					// Only when changed: the input is minute-precise and would otherwise drop the seconds on every save.
+					openedAt: form.openedAt && form.openedAt !== initial.openedAt ? new Date(form.openedAt).toISOString() : undefined,
 					consultantId: form.consultantId || null,
 					owner: form.owner || undefined,
-					date: form.date || undefined,
+					followUpDate: form.followUpDate || null,
+					date: form.date || null,
 					tags: form.tags,
-					universityId: form.universityId || null
+					universityId: form.universityId || null,
+					firstUniversityId: form.firstUniversityId || null,
+					secondUniversityId: form.secondUniversityId || null,
+					thirdUniversityId: form.thirdUniversityId || null
 				});
 			} else {
 				await oncreate?.({
 					name: form.contact.trim(),
 					email: form.email.trim() || undefined,
 					phone: form.phone.trim() || undefined,
-					socialMediaLink: form.socialMediaLink.trim() || undefined,
+					socialMediaLink: link || undefined,
 					consultantId: form.consultantId || undefined,
 					owner: form.owner || undefined,
+					followUpDate: form.followUpDate || undefined,
 					date: form.date || undefined,
 					tags: form.tags,
-					universityId: form.universityId || undefined
+					universityId: form.universityId || undefined,
+					firstUniversityId: form.firstUniversityId || undefined,
+					secondUniversityId: form.secondUniversityId || undefined,
+					thirdUniversityId: form.thirdUniversityId || undefined
 				});
 			}
 		} catch {
@@ -107,31 +155,48 @@
 
 <form class="flex flex-col gap-4" onsubmit={submit} novalidate>
 	<fieldset disabled={locked} class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
-		<Input bind:value={form.contact} label="Contact" required placeholder="Enter contact name" error={error || undefined} />
+		<Input bind:value={form.contact} label="Contact" required placeholder="Enter contact name" error={shown('contact')} />
 		<Input bind:value={form.email} label="Email" type="email" placeholder="name@example.com" />
 		<Input bind:value={form.phone} label="Phone Number" type="tel" placeholder="+959 xxx xxx xxx" />
-		<Input bind:value={form.socialMediaLink} label="Social Media Link" required placeholder="https://www.facebook.com" />
+		<div class="flex min-w-0 flex-col gap-1.5">
+			<Input
+				bind:value={form.socialMediaLink}
+				label="Social Media Link"
+				type="url"
+				inputmode="url"
+				placeholder="https://www.facebook.com/page"
+				error={shown('socialMediaLink')}
+				onblur={() => (form.socialMediaLink = normalizeSocialLink(form.socialMediaLink))}
+			/>
+			{#if form.socialMediaLink && !errors.socialMediaLink}
+				<SocialLink href={normalizeSocialLink(form.socialMediaLink)} class="text-xs" />
+			{/if}
+		</div>
 		{#if deal}
 			<Input bind:value={form.openedAt} label="Created On" type="datetime-local" required />
 		{/if}
-		<Select
+		<Combobox
 			bind:value={form.consultantId}
 			label="Consultant By"
-			required
-			placeholder="Select consultant"
-			options={(consultants.data?.items ?? []).map((c) => ({ label: c.name, value: c.id }))}
+			placeholder="Search users"
+			options={consultantOptions}
+			loading={people.isPending}
+			emptyText="No consultant matches. Consultants are users of {ui.business} with the Consultant or Admin role."
+			disabled={locked}
 		/>
-		<Select
-			bind:value={form.owner}
-			label="Saleperson"
-			required
-			placeholder="You"
-			options={(people.data ?? []).map((p) => ({ label: p.name, value: p.id }))}
-		/>
-		<Input bind:value={form.date} label="Expected Closing" type="date" required placeholder="No closing estimate" />
+		<div class="flex flex-col gap-1.5">
+			<Select bind:value={form.owner} label="Saleperson" placeholder={me.data?.name ? `${me.data.name} (you)` : 'You'} options={personOptions} />
+			{#if canAddPeople && !locked}
+				<button type="button" class="inline-flex items-center gap-1 self-start text-xs text-brand-600 hover:underline" onclick={() => (addingPerson = true)}>
+					<Icon name="plus" size={14} />New sales person
+				</button>
+			{/if}
+		</div>
+		<DateField bind:value={form.followUpDate} label="Follow-up Date" disabled={locked} error={shown('followUpDate')} />
+		<DateField bind:value={form.date} label="Expected Closing" disabled={locked} error={shown('date')} />
 
 		<div class="flex flex-col gap-2 sm:col-span-2">
-			<label for="deal-tags" class="text-sm text-neutral-800">Tags <span class="text-brand-600">*</span></label>
+			<label for="deal-tags" class="text-sm text-neutral-800">Tags</label>
 			<div class="flex h-[42px] items-center gap-2 rounded-lg border border-neutral-200 px-3 focus-within:border-brand-500">
 				<input
 					id="deal-tags"
@@ -162,17 +227,20 @@
 		</div>
 
 		<div class="flex flex-col gap-1.5 sm:col-span-2">
-			<Select bind:value={form.universityId} label="University" required placeholder="Select university" options={universityOptions} />
+			<Select bind:value={form.universityId} label="Selected University" placeholder="Select university" options={universityOptions} />
 			{#if universities.isSuccess && !universityOptions.length}
 				<span class="text-xs text-neutral-500">No active universities in {ui.business} yet.</span>
 			{/if}
 		</div>
+		{#each PRIORITIES as p (p.key)}
+			<Select bind:value={form[p.key]} label={p.label} placeholder="Select university" options={priorityOptions(p.key, p.saved)} />
+		{/each}
 	</fieldset>
 
 	{#if !locked}
 		<div class="flex justify-end gap-3 border-t border-neutral-100 pt-4">
 			{#if deal}
-				<Button variant="outline" size="md" disabled={!dirty} onclick={() => (form = fromDeal(deal))}>Reset</Button>
+				<Button variant="outline" size="md" disabled={!dirty} onclick={() => ((form = fromDeal(deal)), (submitted = false))}>Reset</Button>
 			{:else}
 				<Button variant="outline" size="md" onclick={oncancel}>Cancel</Button>
 			{/if}
@@ -180,3 +248,5 @@
 		</div>
 	{/if}
 </form>
+
+<SalesPersonDialog open={addingPerson} onclose={() => (addingPerson = false)} oncreated={(id) => (form.owner = id)} />

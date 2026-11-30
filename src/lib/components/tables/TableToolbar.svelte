@@ -16,7 +16,7 @@
 
 <!-- Figma "Frame 22": subtle 252px search left, "Showing [10] of N results" right. -->
 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-	<div class="flex flex-wrap items-center gap-3">
+	<div class="flex flex-wrap items-center gap-3 bg-white p-2 rounded-xl">
 		<Input
 			bind:value={search}
 			size="sm"

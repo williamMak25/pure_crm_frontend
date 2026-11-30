@@ -30,10 +30,31 @@
 		cell?: Snippet<[T, Column<T>]>;
 		filters?: Record<string, string>;
 		filterControls?: Snippet;
+		/** Hide "Add …" for roles that cannot create (the API refuses them too). */
+		canAdd?: boolean;
+		/** Pre-fill the table search, e.g. from `?q=` when coming from the navbar search. */
+		initialSearch?: string;
+		/** Open the page's own form instead of the generic "Add New …" drawer. */
+		onadd?: () => void;
 	}
 
-	let { module, name, service, columns, addLabel, formTitle, fields, rowHref, onview, cell, filters, filterControls }: Props =
-		$props();
+	let {
+		module,
+		name,
+		service,
+		columns,
+		addLabel,
+		formTitle,
+		fields,
+		rowHref,
+		onview,
+		cell,
+		filters,
+		filterControls,
+		canAdd = true,
+		initialSearch = '',
+		onadd
+	}: Props = $props();
 
 	let formOpen = $state(false);
 	let viewing = $state<T | null>(null);
@@ -45,10 +66,10 @@
 
 <ModuleLayout title={module.title} description={module.description} tabs={module.tabs}>
 	{#snippet action()}
-		<Button size="lg" icon="plus" onclick={() => (formOpen = true)}>{addLabel}</Button>
+		{#if canAdd}<Button size="lg" icon="plus" onclick={() => (onadd ? onadd() : (formOpen = true))}>{addLabel}</Button>{/if}
 	{/snippet}
 
-	<ResourceTable {name} {service} {columns} caption={addLabel.replace('Add ', '') + ' list'} {rowHref}
+	<ResourceTable {name} {service} {columns} caption={addLabel.replace('Add ', '') + ' list'} {rowHref} {initialSearch}
 		onview={onview ?? ((r) => (viewing = r))}
 		{cell}
 		{filters}

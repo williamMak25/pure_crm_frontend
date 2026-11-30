@@ -1,39 +1,55 @@
 import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import type {
+	LeadInput,
+	DealStats,
+	SavedFilter,
 	ActivityKind,
 	Consultant,
 	Contact,
 	Deal,
 	DealActivity,
+	DealChange,
 	DealDetail,
 	DealInput,
 	DealMessage,
 	DealMessageKind,
 	DealUpdate,
+	FollowUps,
 	ID,
 	Lead,
 	PipelineStage,
+	SearchResults,
 	University,
 	UserSummary
 } from '#lib/types/index.ts';
-import { http } from './http';
+import { http, type Query } from './http';
 import { createResourceService } from './resource.service';
 
 /** Students (Contact List). */
 export const contactService = createResourceService<Contact>(ENDPOINTS.contacts);
 /** Leads tab. PATCH `{ status: 'New' }` moves a lead into the pipeline. */
-export const leadService = createResourceService<Lead>(ENDPOINTS.leads);
+export const leadService = createResourceService<Lead, LeadInput>(ENDPOINTS.leads);
 export const universityService = createResourceService<University>(ENDPOINTS.universities);
 export const consultantService = createResourceService<Consultant>(ENDPOINTS.consultants);
 
 /** The selected company's pipeline (the API scopes it via the X-Company header). */
 export const pipelineService = {
-	stages: (signal?: AbortSignal) => http.get<PipelineStage[]>(ENDPOINTS.pipeline, undefined, signal),
+	/** The board; `filters` as in pipeline-search.ts (only matching cards come back). */
+	stages: (filters?: Query, signal?: AbortSignal) => http.get<PipelineStage[]>(ENDPOINTS.pipeline, filters, signal),
+	/** Chart totals: `groupBy` (up to two), `measure`, plus the same filters as the board. */
+	stats: (query: Query, signal?: AbortSignal) => http.get<DealStats>(ENDPOINTS.dealStats, query, signal),
+	savedFilters: (page: string, signal?: AbortSignal) => http.get<SavedFilter[]>(ENDPOINTS.savedFilters, { page }, signal),
+	/** Saving under an existing name replaces that search. */
+	saveFilter: (body: { page: string; name: string; query: string }) => http.post<SavedFilter>(ENDPOINTS.savedFilters, body),
+	deleteSavedFilter: (id: ID) => http.delete<void>(`${ENDPOINTS.savedFilters}/${id}`),
 	createStage: (body: { name: string; color?: string }) =>
 		http.post<PipelineStage>(ENDPOINTS.pipeline, body),
+	/** Super Admin only. Cards keep their stage when it is renamed (they point at its id). */
 	updateStage: (id: ID, body: Partial<Pick<PipelineStage, 'name' | 'color' | 'position'>>) =>
 		http.patch<PipelineStage>(`${ENDPOINTS.pipeline}/${id}`, body),
-	removeStage: (id: ID) => http.delete<void>(`${ENDPOINTS.pipeline}/${id}`),
+	/** A stage that still has cards needs `moveTo` (another stage), else the API answers 409. */
+	removeStage: (id: ID, moveTo?: ID) =>
+		http.delete<void>(`${ENDPOINTS.pipeline}/${id}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ''}`),
 
 	createDeal: (stageId: ID, body: DealInput) => http.post<Deal>(`${ENDPOINTS.pipeline}/${stageId}/deals`, body),
 	deal: (id: ID, signal?: AbortSignal) => http.get<DealDetail>(`${ENDPOINTS.deals}/${id}`, undefined, signal),
@@ -43,6 +59,14 @@ export const pipelineService = {
 
 	/** Members of the company (Saleperson / Assigned to pickers). */
 	people: () => http.get<UserSummary[]>(ENDPOINTS.crmPeople),
+
+	/** System-written change history, newest first (read-only). */
+	history: (dealId: ID, signal?: AbortSignal) =>
+		http.get<DealChange[]>(`${ENDPOINTS.deals}/${dealId}/history`, undefined, signal),
+	/** Follow-up tab: cards due today and later, split in the company's timezone. */
+	followUps: (signal?: AbortSignal) => http.get<FollowUps>(ENDPOINTS.followUps, undefined, signal),
+	/** Navbar search across pipeline cards, leads and students. */
+	search: (q: string, signal?: AbortSignal) => http.get<SearchResults>(ENDPOINTS.crmSearch, { q }, signal),
 
 	messages: (dealId: ID, query: { kind?: DealMessageKind; search?: string } = {}, signal?: AbortSignal) =>
 		http.get<DealMessage[]>(`${ENDPOINTS.deals}/${dealId}/messages`, query, signal),

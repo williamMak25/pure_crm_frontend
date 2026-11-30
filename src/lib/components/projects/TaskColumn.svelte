@@ -4,12 +4,14 @@
 	import Dropdown from '../ui/dropdown/Dropdown.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
 	import TaskCard from './TaskCard.svelte';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import type { Task } from '#lib/types/index.ts';
 
 	// Figma "Task List Card": 252px white column, title + red count + more, cards, "Add a task".
 	interface Props {
 		list: TaskList;
 		canEdit: boolean;
+		canDeleteCards?: boolean;
 		eager?: boolean;
 		adding: boolean;
 		addPending: boolean;
@@ -30,6 +32,7 @@
 	let {
 		list,
 		canEdit,
+		canDeleteCards = false,
 		eager = false,
 		adding,
 		addPending,
@@ -85,8 +88,11 @@
 			newTitle = list.title;
 			renaming = true;
 		} else if (v === 'delete') {
-			const cards = list.tasks.length ? ` and its ${list.tasks.length} card(s)` : '';
-			if (confirm(`Delete the list "${list.title}"${cards}?`)) ondelete();
+			const n = list.tasks.length;
+			const cards = n ? `, with its ${n} card${n === 1 ? '' : 's'},` : '';
+			confirmAction({ title: 'Delete list?', message: `"${list.title}"${cards} will be deleted. This can't be undone.`, confirmLabel: 'Delete list' }).then(
+				(ok) => ok && ondelete()
+			);
 		}
 	}
 
@@ -161,6 +167,7 @@
 			<TaskCard
 				{task}
 				{canEdit}
+				canDelete={canDeleteCards}
 				eagerCover={eager && i === 0}
 				onopen={() => onopen(task)}
 				onaction={(a) => onaction(task, a)}

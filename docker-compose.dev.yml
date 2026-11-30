@@ -16,6 +16,7 @@ services:
       target: dev
     environment:
       API_PROXY_TARGET: ${API_PROXY_TARGET:-http://host.docker.internal:8100}
+      STORAGE_PROXY_TARGET: ${STORAGE_PROXY_TARGET:-http://host.docker.internal:3900}
       # inotify events don't cross bind mounts reliably on every host
       CHOKIDAR_USEPOLLING: "true"
     ports:

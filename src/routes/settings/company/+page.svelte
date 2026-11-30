@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CompanyForm from '#lib/components/settings/CompanyForm.svelte';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import Button from '#lib/components/ui/button/Button.svelte';
 	import Input from '#lib/components/ui/input/Input.svelte';
 	import Modal from '#lib/components/ui/modal/Modal.svelte';
@@ -33,9 +34,11 @@
 		nameError = newName.trim() ? '' : 'Company name is required';
 		if (!nameError) add.mutate(newName.trim());
 	}
-	function deleteCompany() {
+	async function deleteCompany() {
 		const c = company.data;
-		if (c && confirm(`Delete ${c.name}? This only works if it has no records left. It can't be undone.`)) remove.mutate(c.id);
+		if (!c) return;
+		if (await confirmAction({ title: 'Delete company?', message: `${c.name} will be deleted. This only works when it has no records left, and it can't be undone.`, confirmLabel: 'Delete company' }))
+			remove.mutate(c.id);
 	}
 </script>
 

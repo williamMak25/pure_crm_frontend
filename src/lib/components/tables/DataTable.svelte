@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends { id: string }">
 	import type { Snippet } from 'svelte';
+	import SocialLink from '../crm/SocialLink.svelte';
 	import StatusBadge from '../ui/badge/StatusBadge.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
 	import { formatDate, formatMoney, formatNumber } from '#lib/utils/format.ts';
@@ -52,6 +53,8 @@
 								{formatNumber(Number(row[col.key]))}
 							{:else if col.format === 'date'}
 								{formatDate(row[col.key] as string | null)}
+							{:else if col.format === 'link'}
+								<SocialLink href={row[col.key] as string | null} class="max-w-56" />
 							{:else if col.format === 'view'}
 								{#if rowHref}
 									<a href={rowHref(row)} class="inline-flex items-center gap-1.5 rounded px-1 text-neutral-700 hover:text-brand-600">

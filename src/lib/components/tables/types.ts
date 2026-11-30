@@ -1,4 +1,5 @@
-export type CellFormat = 'text' | 'status' | 'money' | 'number' | 'date' | 'view';
+/** `link`: a social media / web URL, opened in a new tab. */
+export type CellFormat = 'text' | 'status' | 'money' | 'number' | 'date' | 'link' | 'view';
 
 export interface Column<T> {
 	key: keyof T & string;

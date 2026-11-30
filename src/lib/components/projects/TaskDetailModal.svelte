@@ -13,6 +13,8 @@
 	import Modal from '../ui/modal/Modal.svelte';
 	import Skeleton from '../ui/skeleton/Skeleton.svelte';
 	import ErrorState from '../ui/state/ErrorState.svelte';
+	import FileAttachments from '../files/FileAttachments.svelte';
+	import { confirmDeleteCard, DELETE_CARD } from './card-actions';
 
 	// Figma "Component 2": the open card. Title, list picker, cover / more / comments / close,
 	// then Add · Labels · Dates · Checklist · Members and the description.
@@ -24,12 +26,14 @@
 		/** Labels already used on this board, offered as suggestions. */
 		boardLabels: string[];
 		mutations: BoardMutations;
+		/** Offer "Delete card" (Projects "delete" permission and edit access to the board). */
+		canDelete?: boolean;
 		/** Opened from a card action ("Edit labels", "Edit dates"…). */
 		initialPanel?: CardPanel;
 		onmoveboard: () => void;
 		onclose: () => void;
 	}
-	let { taskId, lists, members, boardLabels, mutations, initialPanel = null, onmoveboard, onclose }: Props = $props();
+	let { taskId, lists, members, boardLabels, mutations, canDelete = false, initialPanel = null, onmoveboard, onclose }: Props = $props();
 
 	const task = createTaskQuery(() => taskId);
 	let showComments = $state(false);
@@ -74,7 +78,7 @@
 		{ panel: 'members', label: 'Members', icon: 'user' }
 	];
 
-	function onmore(t: TaskDetail, v: string) {
+	async function onmore(t: TaskDetail, v: string) {
 		if (v === 'complete') save(t, { completed: !t.completed });
 		else if (v === 'copy') mutations.copyTask.mutate(t.id);
 		else if (v === 'move') onmoveboard();
@@ -83,6 +87,11 @@
 			toast.success('Card link copied');
 		} else if (v === 'archive') {
 			mutations.archiveTask.mutate(t.id);
+			close();
+		} else if (v === 'restore') {
+			mutations.restoreTask.mutate(t.id);
+		} else if (v === 'delete' && (await confirmDeleteCard(t.title))) {
+			mutations.deleteTask.mutate(t.id);
 			close();
 		}
 	}
@@ -103,6 +112,15 @@
 		{@const t = task.data}
 		{@const editable = t.canEdit}
 		<div class="flex flex-col gap-5">
+			{#if t.archived}
+				<div class="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
+					<Icon name="archive" size={18} class="shrink-0" />
+					<span class="min-w-0 flex-1">This card is archived and hidden from the board.</span>
+					{#if editable}
+						<Button size="sm" variant="outline-brand" loading={mutations.restoreTask.isPending} onclick={() => mutations.restoreTask.mutate(t.id)}>Restore</Button>
+					{/if}
+				</div>
+			{/if}
 			{#if t.cover}<LazyImage src={t.cover} alt="" aspect="16 / 6" class="rounded-lg" />{/if}
 
 			<!-- Header -->
@@ -152,7 +170,10 @@
 							{ value: 'move', label: 'Move', icon: 'arrowRight', disabled: !editable },
 							{ value: 'copy', label: 'Copy card', icon: 'copy', disabled: !editable },
 							{ value: 'link', label: 'Copy link', icon: 'link' },
-							{ value: 'archive', label: 'Archive', icon: 'archive', danger: true, disabled: !editable }
+							t.archived
+								? { value: 'restore', label: 'Restore to board', icon: 'archive', disabled: !editable }
+								: { value: 'archive', label: 'Archive', icon: 'archive', danger: true, disabled: !editable },
+							...(canDelete && editable ? [DELETE_CARD] : [])
 						]}
 						onselect={(v) => onmore(t, v)}
 						triggerLabel="More card actions"
@@ -313,6 +334,8 @@
 					{/if}
 				</section>
 			{/if}
+
+			<FileAttachments entityType="task" entityId={t.id} canEdit={editable} />
 
 			<!-- Comments -->
 			{#if showComments}

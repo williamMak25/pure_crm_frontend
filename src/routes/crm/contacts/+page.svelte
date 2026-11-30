@@ -1,10 +1,15 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import ResourcePage from '#lib/components/tables/ResourcePage.svelte';
 	import type { Column } from '#lib/components/tables/types.ts';
 	import { FORMS } from '#lib/constants/forms.ts';
 	import { MODULES } from '#lib/constants/modules.ts';
 	import { contactService } from '#lib/services/index.ts';
 	import type { Contact } from '#lib/types/index.ts';
+	import { createMeQuery } from '#lib/queries/dashboard.ts';
+	import { can } from '#lib/utils/permissions.ts';
+
+	const me = createMeQuery();
 
 	const columns: Column<Contact>[] = [
 		{ key: 'name', label: 'Contact Name' },
@@ -27,4 +32,6 @@
 	addLabel="Add Contact"
 	formTitle="Add New Contact"
 	fields={FORMS.contact}
+	canAdd={can(me.data, 'crm', 'create')}
+	initialSearch={page.url.searchParams.get('q') ?? ''}
 />

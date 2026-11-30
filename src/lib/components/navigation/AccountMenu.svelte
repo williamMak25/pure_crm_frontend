@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
+	import { authService } from '#lib/services/index.ts';
 	import Dropdown from '../ui/dropdown/Dropdown.svelte';
 	import Avatar from '../ui/avatar/Avatar.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
 	import type { UserSummary } from '#lib/types/index.ts';
 
-	// Figma "Student Acc Popup" — opened from the sidebar account row.
+	// Figma "Student Acc Popup" — opened from the sidebar account row. The app's only sign-out.
 	interface Props {
 		user?: UserSummary;
 		collapsed?: boolean;
@@ -19,10 +20,24 @@
 		{ value: 'logout', label: 'Log out', icon: 'logout' as const, danger: true }
 	];
 
+	let signingOut = false;
+	async function signOut() {
+		if (signingOut) return;
+		signingOut = true;
+		try {
+			await authService.logout();
+		} catch {
+			toast.error('Could not reach the server, signing out on this device anyway');
+		} finally {
+			// Full reload: drops every cached query from this session.
+			window.location.assign('/login');
+		}
+	}
+
 	function onselect(v: string) {
-		if (v === 'profile') goto('/settings/users');
+		if (v === 'profile') goto(user ? `/settings/users/${user.id}` : '/settings/users');
 		else if (v === 'settings') goto('/settings/roles');
-		else toast('Signed out', { description: 'Connect this action to your auth provider.' });
+		else if (v === 'logout') signOut();
 	}
 </script>
 

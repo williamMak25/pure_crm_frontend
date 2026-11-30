@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import SecurityForm from '#lib/components/settings/SecurityForm.svelte';
 	import TempPasswordModal from '#lib/components/settings/TempPasswordModal.svelte';
 	import Toggle from '#lib/components/ui/toggle/Toggle.svelte';
@@ -184,7 +185,9 @@
 							size="md"
 							icon="logout"
 							loading={removeMember.isPending}
-							onclick={() => confirm(`Remove ${u.name} from this company?`) && removeMember.mutate(u.id)}
+							onclick={async () =>
+								(await confirmAction({ title: 'Remove from company?', message: `${u.name} will lose access to this company. Their account stays.`, confirmLabel: 'Remove' })) &&
+								removeMember.mutate(u.id)}
 						>
 							Remove from company
 						</Button>
@@ -198,7 +201,13 @@
 							size="md"
 							icon="key"
 							loading={resetPassword.isPending}
-							onclick={() => confirm(`Reset the password for ${u.name}? They will be signed out.`) && resetPassword.mutate(u.id)}
+							onclick={async () =>
+								(await confirmAction({
+									title: 'Reset password?',
+									message: `${u.name} gets a new temporary password and is signed out everywhere.`,
+									confirmLabel: 'Reset password',
+									danger: false
+								})) && resetPassword.mutate(u.id)}
 						>
 							Reset password
 						</Button>

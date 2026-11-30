@@ -15,7 +15,8 @@ export class ApiError extends Error {
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-type Query = Record<string, string | number | boolean | undefined | null>;
+/** A list value repeats the parameter (`owner=me&owner=none`). */
+export type Query = Record<string, string | number | boolean | undefined | null | readonly string[]>;
 
 export interface RequestOptions {
 	query?: Query;
@@ -23,11 +24,12 @@ export interface RequestOptions {
 	signal?: AbortSignal;
 }
 
-function buildUrl(path: string, query?: Query) {
+export function buildUrl(path: string, query?: Query) {
 	const base = API_BASE_URL.replace(/\/$/, '');
 	const url = new URL(`${base}${path}`, typeof window === 'undefined' ? 'http://localhost' : window.location.origin);
 	for (const [k, v] of Object.entries(query ?? {})) {
-		if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+		if (Array.isArray(v)) for (const item of v) url.searchParams.append(k, item);
+		else if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
 	}
 	return url;
 }
