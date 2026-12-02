@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import type { IconName } from '#lib/constants/icons.ts';
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
@@ -12,7 +13,7 @@
 		createSendMessageMutation,
 		createToggleActivityMutation
 	} from '#lib/queries/modules.ts';
-	import type { ActivityKind, DealChange, DealDetail, DealMessage } from '#lib/types/index.ts';
+	import type { ActivityKind, DealActivity, DealChange, DealDetail, DealMessage } from '#lib/types/index.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { debounced } from '#lib/utils/debounce.svelte.ts';
 	import { formatDate } from '#lib/utils/format.ts';
@@ -29,7 +30,13 @@
 
 	// Figma "Edit Pipeline" right card: search, link / lock, then Send Message · Log Note · Activity.
 	// `readonly`: roles without CRM update (e.g. Consultant) can read the timeline but not write to it.
-	let { deal, locked = $bindable(false), readonly = false }: { deal: DealDetail; locked?: boolean; readonly?: boolean } = $props();
+	// `initialTab`: where it opens, e.g. "activity" when coming from a notification.
+	let {
+		deal,
+		locked = $bindable(false),
+		readonly = false,
+		initialTab
+	}: { deal: DealDetail; locked?: boolean; readonly?: boolean; initialTab?: 'note' | 'activity' | 'files' } = $props();
 
 	/**
 	 * "Send Message" is switched off for now. Its composer, API and stored messages are kept: set this
@@ -46,7 +53,7 @@
 		{ v: 'activity' as Tab, l: 'Activity' },
 		{ v: 'files' as Tab, l: files.data?.length ? `Files (${files.data.length})` : 'Files' }
 	]);
-	let tab = $state<Tab>(SEND_MESSAGE_ENABLED ? 'message' : 'note');
+	let tab = $state<Tab>(untrack(() => initialTab) ?? (SEND_MESSAGE_ENABLED ? 'message' : 'note'));
 	let search = $state('');
 	const term = debounced(() => search);
 
@@ -60,6 +67,13 @@
 	);
 	const changes = createDealHistoryQuery(() => deal.id);
 	const activities = createDealActivitiesQuery(() => deal.id);
+	// Open activities due before today (the browser's date) show in red.
+	const todayIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+	const isOverdue = (a: DealActivity) => !a.done && !!a.dueDate && a.dueDate < todayIso;
+	// People added by name only can't sign in, so they won't see the notification.
+	const assigneeOptions = $derived(
+		(people.data ?? []).map((p) => ({ label: p.canSignIn ? p.name : `${p.name} (no sign-in)`, value: p.id }))
+	);
 
 	/* ---------- composers ---------- */
 	let draft = $state({ body: '', to: '', subject: '' });
@@ -146,6 +160,13 @@
 			{#if c.action === 'create'}
 				<span class="flex flex-wrap items-center gap-1.5 text-sm text-neutral-700">
 					<Icon name="plus" size={14} class="text-neutral-500" />{c.label}
+				</span>
+			{:else if c.action === 'activity'}
+				<!-- A planned activity: "Call planned: Call back · due 30 Nov 2026 · Aye Aye". -->
+				<span class="flex flex-wrap items-center gap-1.5 text-sm text-neutral-700">
+					<Icon name={c.label.endsWith(' done') ? 'checkCircle' : 'calendar'} size={14} class="text-neutral-500" />
+					<span class="font-medium text-neutral-800">{c.label}:</span>
+					<span class="break-all">{c.newValue}</span>
 				</span>
 			{:else}
 				<span class="flex flex-wrap items-center gap-1.5 text-sm text-neutral-700">
@@ -237,7 +258,9 @@
 					{#each activities.data as a (a.id)}
 						<li class="flex flex-col rounded-lg border border-neutral-100 px-3 py-2 text-sm">
 							<span class={cn('text-neutral-800', a.done && 'text-neutral-400 line-through')}>{a.kind}: {a.summary}</span>
-							<span class="text-xs text-neutral-500">{a.dueDate ? `Due ${formatDate(a.dueDate)}` : 'No due date'}{a.assignedTo ? ` · ${a.assignedTo.name}` : ''}</span>
+							<span class={cn('text-xs', isOverdue(a) ? 'text-brand-600' : 'text-neutral-500')}>
+								{a.dueDate ? `${isOverdue(a) ? 'Overdue · due' : 'Due'} ${formatDate(a.dueDate)}` : 'No due date'}{a.assignedTo ? ` · ${a.assignedTo.name}` : ''}
+							</span>
 						</li>
 					{/each}
 				</ul>
@@ -279,7 +302,7 @@
 					bind:value={activity.assignedTo}
 					label="Assigned to"
 					placeholder={me.data?.name ?? 'You'}
-					options={(people.data ?? []).map((p) => ({ label: p.name, value: p.id }))}
+					options={assigneeOptions}
 				/>
 			</div>
 
@@ -302,8 +325,8 @@
 								/>
 								<div class="flex min-w-0 flex-1 flex-col">
 									<span class={cn('text-neutral-800', a.done && 'text-neutral-400 line-through')}>{a.kind}: {a.summary}</span>
-									<span class="text-xs text-neutral-500">
-										{a.dueDate ? `Due ${formatDate(a.dueDate)}` : 'No due date'}{a.assignedTo ? ` · ${a.assignedTo.name}` : ''}
+									<span class={cn('text-xs', isOverdue(a) ? 'text-brand-600' : 'text-neutral-500')}>
+										{a.dueDate ? `${isOverdue(a) ? 'Overdue · due' : 'Due'} ${formatDate(a.dueDate)}` : 'No due date'}{a.assignedTo ? ` · ${a.assignedTo.name}` : ''}
 									</span>
 								</div>
 								<button type="button" class="text-neutral-500 hover:text-brand-600" aria-label="Remove {a.summary}" onclick={() => deleteActivity.mutate(a.id)}>

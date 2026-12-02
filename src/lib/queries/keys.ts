@@ -36,8 +36,10 @@ export const queryKeys = {
 		history: (id: ID) => ['crm', 'deal', id, 'history'] as const,
 		people: (business: string) => ['crm', 'people', business] as const,
 		followUps: (business: string) => ['crm', 'follow-ups', business] as const,
-		search: (business: string, q: string) => ['crm', 'search', business, q] as const
+		search: (business: string, q: string) => ['crm', 'search', business, q] as const,
+		leadFacets: (business: string) => ['crm', 'lead-facets', business] as const
 	},
+	notifications: (business: string) => ['notifications', business] as const,
 	files: (entity: string, id: ID) => ['files', entity, id] as const,
 	boards: {
 		all: ['boards'] as const,

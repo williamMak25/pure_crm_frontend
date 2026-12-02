@@ -63,6 +63,8 @@
 		const id = page.url.searchParams.get('deal') ?? '';
 		if (id !== linkedDeal) openDeal = (linkedDeal = id) || null;
 	});
+	// A notification about an activity opens the card on its Activity tab (?tab=activity).
+	const dealTab = $derived((['note', 'activity', 'files'] as const).find((t) => t === page.url.searchParams.get('tab')));
 	const updateDeal = createUpdateDealMutation();
 	const deleteDeal = createDeleteDealMutation();
 	const moveDeal = createMoveDealMutation(() => queryKeys.crm.pipeline(ui.companyId, JSON.stringify(filters)));
@@ -303,6 +305,7 @@
 <DealDialog
 	dealId={openDeal}
 	stage={dealStage}
+	tab={dealTab}
 	onclose={() => {
 		openDeal = null;
 		dealStage = null;
@@ -310,6 +313,7 @@
 		if (page.url.searchParams.has('deal')) {
 			const url = new URL(page.url.href);
 			url.searchParams.delete('deal');
+			url.searchParams.delete('tab');
 			linkedDeal = '';
 			goto(url, { replace: true, reset: false });
 		}

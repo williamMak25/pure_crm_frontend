@@ -78,6 +78,9 @@
 					<span class="flex items-center gap-2"><Avatar src={u.avatar} name={u.name} size={32} />{u.name}</span>
 				{:else if col.format === 'status'}
 					<StatusBadge status={u.status} />
+				{:else if col.key === 'email'}
+					<!-- Sales people and consultants added by name in CRM have a placeholder address and can't sign in. -->
+					{#if u.email.endsWith('@no-login.invalid')}<span class="text-neutral-400 italic">No sign-in (added in CRM)</span>{:else}{u.email}{/if}
 				{:else if col.key === 'companies'}
 					{u.companies.join(', ')}
 				{:else if col.key === 'lastActive'}

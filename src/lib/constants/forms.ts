@@ -42,7 +42,7 @@ export const FORMS = {
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: '09 xxx xxx xxx' },
 		{ name: 'owner', label: 'Assigned Owner', type: 'select', source: 'consultants', placeholder: 'Select a consultant' },
 		{ name: 'followUpDate', label: 'Follow-up Date', type: 'date' },
-		status(['Open', 'Contacted', 'New', 'Lost']),
+		status(['Open', 'Qualified', 'Unqualified', 'Lost']),
 		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Where did this lead come from?' }
 	],
 	pipeline: [{ name: 'name', label: 'Stage Name', required: true, placeholder: 'e.g. Proposal', full: true }],

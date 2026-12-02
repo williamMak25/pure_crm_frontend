@@ -6,6 +6,7 @@ import type {
 	ActivityKind,
 	Consultant,
 	Contact,
+	CrmPerson,
 	Deal,
 	DealActivity,
 	DealChange,
@@ -17,18 +18,22 @@ import type {
 	FollowUps,
 	ID,
 	Lead,
+	LeadFacets,
 	PipelineStage,
 	SearchResults,
-	University,
-	UserSummary
+	University
 } from '#lib/types/index.ts';
 import { http, type Query } from './http';
 import { createResourceService } from './resource.service';
 
 /** Students (Contact List). */
 export const contactService = createResourceService<Contact>(ENDPOINTS.contacts);
-/** Leads tab. PATCH `{ status: 'New' }` moves a lead into the pipeline. */
-export const leadService = createResourceService<Lead, LeadInput>(ENDPOINTS.leads);
+/** Leads tab. PATCH `{ status: 'Qualified' }` converts a lead to an opportunity (its pipeline card). */
+export const leadService = {
+	...createResourceService<Lead, LeadInput>(ENDPOINTS.leads),
+	/** Values for the table's column filters, with counts. */
+	facets: (signal?: AbortSignal) => http.get<LeadFacets>(ENDPOINTS.leadFacets, undefined, signal)
+};
 export const universityService = createResourceService<University>(ENDPOINTS.universities);
 export const consultantService = createResourceService<Consultant>(ENDPOINTS.consultants);
 
@@ -57,13 +62,15 @@ export const pipelineService = {
 	updateDeal: (id: ID, body: DealUpdate) => http.patch<DealDetail>(`${ENDPOINTS.deals}/${id}`, body),
 	removeDeal: (id: ID) => http.delete<void>(`${ENDPOINTS.deals}/${id}`),
 
-	/** Members of the company (Saleperson / Assigned to pickers). */
-	people: () => http.get<UserSummary[]>(ENDPOINTS.crmPeople),
+	/** Members of the company (Saleperson / Consultant By / Assigned to pickers). */
+	people: () => http.get<CrmPerson[]>(ENDPOINTS.crmPeople),
+	/** "New sales person": name only; they join as Staff without sign-in. */
+	createSalesperson: (name: string) => http.post<CrmPerson>(ENDPOINTS.crmPeople, { name }),
 
 	/** System-written change history, newest first (read-only). */
 	history: (dealId: ID, signal?: AbortSignal) =>
 		http.get<DealChange[]>(`${ENDPOINTS.deals}/${dealId}/history`, undefined, signal),
-	/** Follow-up tab: cards due today and later, split in the company's timezone. */
+	/** Follow-up tab: follow-up dates and open activities, as Overdue / Today / Upcoming in the company's timezone. */
 	followUps: (signal?: AbortSignal) => http.get<FollowUps>(ENDPOINTS.followUps, undefined, signal),
 	/** Navbar search across pipeline cards, leads and students. */
 	search: (q: string, signal?: AbortSignal) => http.get<SearchResults>(ENDPOINTS.crmSearch, { q }, signal),

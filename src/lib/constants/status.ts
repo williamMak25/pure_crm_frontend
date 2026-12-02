@@ -28,9 +28,9 @@ export const STATUS_TONE: Record<Status, Tone> = {
 	'On Leave': 'amber',
 	Draft: 'neutral',
 	Open: 'blue',
-	Contacted: 'amber',
-	New: 'green',
-	'In Pipeline': 'green',
+	Qualified: 'amber',
+	Unqualified: 'neutral',
+	Won: 'green',
 	Lost: 'red'
 };
 

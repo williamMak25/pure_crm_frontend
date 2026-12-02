@@ -14,11 +14,13 @@
 		onview?: (row: T) => void;
 		/** Override rendering of any cell. Return nothing to fall back to default. */
 		cell?: Snippet<[T, Column<T>]>;
+		/** Extra header content after a column's label, e.g. an Excel-style filter button. */
+		headerCell?: Snippet<[Column<T>]>;
 		caption?: string;
 		dimmed?: boolean;
 	}
 
-	let { columns, rows, rowHref, onview, cell, caption, dimmed = false }: Props = $props();
+	let { columns, rows, rowHref, onview, cell, headerCell, caption, dimmed = false }: Props = $props();
 </script>
 
 <!-- Figma "Table lists": 52px header/rows, zebra Neutral/50, centred cells, 8px radius frame. -->
@@ -33,7 +35,11 @@
 						class="border-r border-b border-neutral-200 px-3 font-medium whitespace-nowrap text-neutral-800 last:border-r-0"
 						style:min-width={col.minWidth ? `${col.minWidth}px` : '120px'}
 					>
-						{col.label}
+						{#if headerCell}
+							<span class="inline-flex items-center justify-center gap-1">{col.label}{@render headerCell(col)}</span>
+						{:else}
+							{col.label}
+						{/if}
 					</th>
 				{/each}
 			</tr>

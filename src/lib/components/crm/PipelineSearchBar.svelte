@@ -73,7 +73,7 @@
 			options: [...(universities.data?.items ?? []).map((u) => ({ value: u.id, label: u.name })), { value: 'none', label: 'No university' }]
 		},
 		{ field: 'stage', label: 'Stage', options: (allStages.data ?? []).map((s) => ({ value: s.id, label: s.name })) },
-		{ field: 'tag', label: 'Tag', options: (tagStats.data?.groups ?? []).filter((g) => g.key !== 'none').map((g) => ({ value: g.key, label: g.label })) },
+		{ field: 'tag', label: 'Campaign ID', options: (tagStats.data?.groups ?? []).filter((g) => g.key !== 'none').map((g) => ({ value: g.key, label: g.label })) },
 		{ field: 'platform', label: 'Social platform', options: PLATFORM_OPTIONS }
 	]);
 

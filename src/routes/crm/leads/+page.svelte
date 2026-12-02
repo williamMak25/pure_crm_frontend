@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import SocialLink from '#lib/components/crm/SocialLink.svelte';
 	import LeadDialog from '#lib/components/crm/LeadDialog.svelte';
+	import ColumnFilter from '#lib/components/tables/ColumnFilter.svelte';
 	import ResourcePage from '#lib/components/tables/ResourcePage.svelte';
 	import type { Column } from '#lib/components/tables/types.ts';
 	import StatusBadge from '#lib/components/ui/badge/StatusBadge.svelte';
@@ -11,19 +12,20 @@
 	import { FORMS } from '#lib/constants/forms.ts';
 	import { MODULES } from '#lib/constants/modules.ts';
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
-	import { createDeleteLeadMutation, createLeadStatusMutation } from '#lib/queries/modules.ts';
+	import { createDeleteLeadMutation, createLeadFacetsQuery, createLeadStatusMutation } from '#lib/queries/modules.ts';
 	import { leadService } from '#lib/services/index.ts';
-	import type { Lead, LeadStatus } from '#lib/types/index.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import type { FacetValue, Lead, LeadFacets, LeadStatus } from '#lib/types/index.ts';
 	import { formatDate } from '#lib/utils/format.ts';
 	import { can } from '#lib/utils/permissions.ts';
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 
-	// Leads are kept apart from students (Contact List). Changing a lead's status to "New" moves it into
-	// the pipeline's New stage; it then shows "In Pipeline" here, with a link to its card.
+	// Leads are kept apart from students (Contact List). "Qualified" (Convert to Opportunity) puts a lead on
+	// the pipeline's New stage, with a link to its card here; Won / Lost follow the card on the pipeline.
 	const columns: Column<Lead>[] = [
 		{ key: 'name', label: 'Lead Name' },
 		{ key: 'socialMediaLink', label: 'Social Media Link', format: 'link' },
-		{ key: 'tags', label: 'Tags' },
+		{ key: 'tags', label: 'Campaign ID' },
 		{ key: 'salesperson', label: 'Salesperson' },
 		{ key: 'followUpDate', label: 'Follow-up Date', format: 'date' },
 		{ key: 'status', label: 'Status', format: 'status', minWidth: 170 },
@@ -50,28 +52,50 @@
 			remove.mutate(lead.id);
 	}
 
-	const STATUS_ITEMS: { value: LeadStatus; label: string }[] = [
-		{ value: 'Open', label: 'Open' },
-		{ value: 'Contacted', label: 'Contacted' },
-		{ value: 'New', label: 'New: move to pipeline' },
+	// Won is set from the pipeline. A lead that has a card can't go back to Open: Qualified restores it.
+	const statusItems = (lead: Lead): { value: LeadStatus; label: string }[] => [
+		...(lead.dealId ? [] : [{ value: 'Open' as const, label: 'Open' }]),
+		{ value: 'Qualified', label: lead.dealId ? 'Qualified: back on the pipeline' : 'Qualified: convert to opportunity' },
+		{ value: 'Unqualified', label: 'Unqualified' },
 		{ value: 'Lost', label: 'Lost' }
 	];
+	const onPipeline = (lead: Lead) => !!lead.dealId && (lead.status === 'Qualified' || lead.status === 'Won');
+	// Follow-up dates before today (the browser's date) show in red.
+	const todayIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+
+	/* ---------- Excel-style column filters ---------- */
+	const facets = createLeadFacetsQuery(() => ui.companyId);
+	type FilterKey = keyof LeadFacets;
+	// Each column's value filter (`param`, offered by GET /crm/leads/facets) and sort key.
+	const FILTERS: Partial<Record<keyof Lead, { param?: FilterKey; sort?: string; sortLabels?: [string, string] }>> = {
+		name: { sort: 'name' },
+		socialMediaLink: { param: 'platform' },
+		tags: { param: 'campaign' },
+		salesperson: { param: 'salesperson', sort: 'salesperson' },
+		followUpDate: { param: 'followUp', sort: 'followUpDate', sortLabels: ['Earliest first', 'Latest first'] },
+		status: { param: 'status', sort: 'status' }
+	};
+	let columnFilters = $state<Partial<Record<FilterKey, string[]>>>({});
+	let sort = $state('');
+	const filters = $derived({ ...Object.fromEntries(Object.entries(columnFilters).filter(([, v]) => v?.length)), ...(sort ? { sort } : {}) });
+	const activeFilters = $derived(Object.values(columnFilters).filter((v) => v?.length).length);
+	const facetValues = (param: FilterKey): FacetValue[] | undefined => facets.data?.[param];
 </script>
 
 <svelte:head><title>Leads · PURE ERP</title></svelte:head>
 
 {#snippet cell(lead: Lead, col: Column<Lead>)}
 	{#if col.key === 'status'}
-		{#if lead.status === 'In Pipeline' && lead.dealId}
+		{#if onPipeline(lead)}
 			<span class="inline-flex items-center gap-2">
-				<StatusBadge status="In Pipeline" />
+				<StatusBadge status={lead.status} />
 				<button type="button" class="inline-flex items-center gap-1 text-xs text-brand-600 hover:underline" onclick={() => openDeal(lead.dealId!)}>
 					Open deal<Icon name="arrowRight" size={14} />
 				</button>
 			</span>
 		{:else if canUpdate}
 			<Dropdown
-				items={STATUS_ITEMS}
+				items={statusItems(lead)}
 				selected={lead.status}
 				placement="bottom-start"
 				onselect={(v) => v !== lead.status && setStatus.mutate({ id: lead.id, status: v as LeadStatus })}
@@ -94,7 +118,13 @@
 	{:else if col.key === 'salesperson'}
 		{lead.salesperson?.name ?? ''}
 	{:else if col.key === 'followUpDate'}
-		{formatDate(lead.followUpDate)}
+		{#if lead.followUpDate && lead.followUpDate < todayIso}
+			<span class="inline-flex items-center gap-1 font-medium text-brand-600" title="Overdue">
+				<Icon name="alert" size={14} />{formatDate(lead.followUpDate)}
+			</span>
+		{:else}
+			{formatDate(lead.followUpDate)}
+		{/if}
 	{:else if col.format === 'view'}
 		<span class="inline-flex items-center gap-1">
 			<button type="button" class="inline-flex items-center gap-1.5 rounded px-1 text-neutral-700 hover:text-brand-600" onclick={() => openLead(lead)}>
@@ -123,12 +153,45 @@
 	{/if}
 {/snippet}
 
+{#snippet headerCell(col: Column<Lead>)}
+	{@const f = FILTERS[col.key]}
+	{#if f}
+		{@const param = f.param}
+		<ColumnFilter
+			label={col.label}
+			values={param ? facetValues(param) : undefined}
+			loading={!!param && facets.isPending}
+			selected={param ? (columnFilters[param] ?? []) : []}
+			onfilter={(values) => param && (columnFilters = { ...columnFilters, [param]: values })}
+			sortKey={f.sort}
+			{sort}
+			onsort={(next) => (sort = next)}
+			sortLabels={f.sortLabels}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet filterControls()}
+	{#if activeFilters || sort}
+		<button
+			type="button"
+			class="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand-50 px-2.5 text-sm text-brand-600 hover:bg-brand-100"
+			onclick={() => ((columnFilters = {}), (sort = ''))}
+		>
+			<Icon name="close" size={14} />Clear {activeFilters ? `${activeFilters} filter${activeFilters > 1 ? 's' : ''}` : 'sort'}
+		</button>
+	{/if}
+{/snippet}
+
 <ResourcePage
 	module={MODULES.crm}
 	name="leads"
 	service={leadService}
 	{columns}
 	{cell}
+	{headerCell}
+	{filters}
+	{filterControls}
 	onview={(lead) => openLead(lead)}
 	onadd={() => openLead(null)}
 	addLabel="Add Lead"

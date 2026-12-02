@@ -28,7 +28,8 @@
 		rowHref?: (row: T) => string;
 		onview?: (row: T) => void;
 		cell?: Snippet<[T, Column<T>]>;
-		filters?: Record<string, string>;
+		headerCell?: Snippet<[Column<T>]>;
+		filters?: Record<string, string | string[]>;
 		filterControls?: Snippet;
 		/** Hide "Add …" for roles that cannot create (the API refuses them too). */
 		canAdd?: boolean;
@@ -36,6 +37,8 @@
 		initialSearch?: string;
 		/** Open the page's own form instead of the generic "Add New …" drawer. */
 		onadd?: () => void;
+		/** After the generic drawer created a record, e.g. to refresh other caches. */
+		oncreated?: (row: T) => void;
 	}
 
 	let {
@@ -49,18 +52,20 @@
 		rowHref,
 		onview,
 		cell,
+		headerCell,
 		filters,
 		filterControls,
 		canAdd = true,
 		initialSearch = '',
-		onadd
+		onadd,
+		oncreated
 	}: Props = $props();
 
 	let formOpen = $state(false);
 	let viewing = $state<T | null>(null);
 	// Each route mounts its own ResourcePage, so these props are fixed for its lifetime.
 	const create = untrack(() =>
-		createCreateMutation(name, service, { successMessage: `${formTitle.replace('Add New ', '')} added` })
+		createCreateMutation(name, service, { successMessage: `${formTitle.replace('Add New ', '')} added`, onSuccess: oncreated })
 	);
 </script>
 
@@ -72,6 +77,7 @@
 	<ResourceTable {name} {service} {columns} caption={addLabel.replace('Add ', '') + ' list'} {rowHref} {initialSearch}
 		onview={onview ?? ((r) => (viewing = r))}
 		{cell}
+		{headerCell}
 		{filters}
 		{filterControls}
 	/>

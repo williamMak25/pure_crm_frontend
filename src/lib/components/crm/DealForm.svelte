@@ -17,7 +17,7 @@
 	import SalesPersonDialog from './SalesPersonDialog.svelte';
 	import SocialLink from './SocialLink.svelte';
 
-	// Figma "Edit Pipeline" left card: contact details, owner, tags and the lead's university.
+	// Figma "Edit Pipeline" left card: contact details, owner, Campaign ID (tags) and the lead's university.
 	// Without `deal` it is the "Add Deal" form for a stage.
 	interface Props {
 		deal?: DealDetail;
@@ -34,8 +34,8 @@
 	const me = createMeQuery();
 	const people = createCrmPeopleQuery(() => ui.companyId);
 	const universities = createListQuery(() => ({ name: 'universities', service: universityService, params: { pageSize: 100, status: 'Active' } }));
-	// Adding a salesperson creates a user (Settings → Add User), so it needs that permission.
-	const canAddPeople = $derived(can(me.data, 'settings', 'create'));
+	// A new sales person is a name-only member of the company (no sign-in), so CRM create rights are enough.
+	const canAddPeople = $derived(can(me.data, 'crm', 'create'));
 	let addingPerson = $state(false);
 
 	// "2026-10-14T13:45:00Z" ⇄ the local "2026-10-14T20:15" a datetime-local input needs.
@@ -181,7 +181,7 @@
 			placeholder="Search users"
 			options={consultantOptions}
 			loading={people.isPending}
-			emptyText="No consultant matches. Consultants are users of {ui.business} with the Consultant or Admin role."
+			emptyText="No consultant matches. Add consultants on the Consultants tab of {ui.business}."
 			disabled={locked}
 		/>
 		<div class="flex flex-col gap-1.5">
@@ -196,12 +196,12 @@
 		<DateField bind:value={form.date} label="Expected Closing" disabled={locked} error={shown('date')} />
 
 		<div class="flex flex-col gap-2 sm:col-span-2">
-			<label for="deal-tags" class="text-sm text-neutral-800">Tags</label>
+			<label for="deal-tags" class="text-sm text-neutral-800">Campaign ID</label>
 			<div class="flex h-[42px] items-center gap-2 rounded-lg border border-neutral-200 px-3 focus-within:border-brand-500">
 				<input
 					id="deal-tags"
 					bind:value={tagDraft}
-					placeholder="Add Tags"
+					placeholder="Add Campaign ID"
 					class="h-full w-full border-0 bg-transparent p-0 text-sm outline-none placeholder:text-neutral-400 focus:ring-0"
 					onkeydown={(e) => {
 						if (e.key === 'Enter') {
@@ -210,7 +210,7 @@
 						}
 					}}
 				/>
-				<button type="button" class="text-neutral-700 hover:text-brand-600" aria-label="Add tag" onclick={addTag}><Icon name="plus" size={20} /></button>
+				<button type="button" class="text-neutral-700 hover:text-brand-600" aria-label="Add Campaign ID" onclick={addTag}><Icon name="plus" size={20} /></button>
 			</div>
 			{#if form.tags.length}
 				<div class="flex flex-wrap gap-2">

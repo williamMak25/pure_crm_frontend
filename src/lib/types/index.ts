@@ -14,6 +14,8 @@ export interface ListParams {
 	search?: string;
 	business?: string;
 	status?: string;
+	/** Page-specific filters; a list repeats the query parameter. */
+	[filter: string]: string | string[] | number | undefined;
 }
 
 export type Status =
@@ -41,9 +43,9 @@ export type Status =
 	| 'Income'
 	| 'Expense'
 	| 'Open'
-	| 'Contacted'
-	| 'New'
-	| 'In Pipeline'
+	| 'Qualified'
+	| 'Unqualified'
+	| 'Won'
 	| 'Lost';
 
 export interface Business {
@@ -58,6 +60,32 @@ export interface UserSummary {
 	avatar?: string | null;
 	email?: string | null;
 	phones?: string[];
+}
+
+/** GET /crm/people: a company member in the CRM pickers. */
+export interface CrmPerson extends UserSummary {
+	/** Can be a lead's Assigned Owner / a card's "Consultant By" (Consultants tab, Consultant role, Admin, Super Admin). */
+	consultant: boolean;
+	/** False for sales people and consultants added by name only, until they get a real account. */
+	canSignIn: boolean;
+}
+
+/** The navbar bell (GET /notifications), for the selected company. */
+export interface AppNotification {
+	id: ID;
+	kind: string;
+	title: string;
+	body: string | null;
+	/** In-app path, e.g. "/crm/pipeline?deal=…&tab=activity". */
+	link: string | null;
+	actor: UserSummary | null;
+	read: boolean;
+	createdAt: string;
+}
+
+export interface NotificationList {
+	items: AppNotification[];
+	unread: number;
 }
 
 /** GET /me and POST /auth/login. `permissions` maps a module to its allowed actions. */
@@ -145,9 +173,12 @@ export interface Contact {
 	notes: string | null;
 }
 
-export type LeadStatus = 'Open' | 'Contacted' | 'New' | 'In Pipeline' | 'Lost';
+export type LeadStatus = 'Qualified' | 'Unqualified' | 'Open' | 'Won' | 'Lost';
 
-/** Leads tab. Setting the status to "New" moves the lead into the pipeline ("In Pipeline"). */
+/**
+ * Leads tab. "Convert to Opportunity" sets Qualified and puts the lead on the pipeline; marking its card
+ * Won or Lost there sets Won / Lost. Unqualified and Lost leads are kept off the pipeline.
+ */
 export interface Lead {
 	id: ID;
 	name: string;
@@ -166,7 +197,7 @@ export interface Lead {
 	followUpDate: string | null;
 	status: LeadStatus;
 	notes: string | null;
-	/** Its pipeline card once "In Pipeline". */
+	/** Its pipeline card once converted to an opportunity. */
 	dealId: ID | null;
 	stage: string | null;
 	firstUniversity: Ref | null;
@@ -213,6 +244,8 @@ export interface Consultant {
 	business: string;
 	businessId: ID;
 	status: Status;
+	/** The company member picked as "Consultant By". */
+	userId: ID | null;
 }
 
 export interface Deal {
@@ -256,6 +289,8 @@ export interface DealDetail extends Deal {
 	firstUniversity: Ref | null;
 	secondUniversity: Ref | null;
 	thirdUniversity: Ref | null;
+	/** The lead's status; null when the card's contact isn't a lead. */
+	status: LeadStatus | null;
 }
 
 export interface DealUpdate
@@ -277,6 +312,8 @@ export interface DealUpdate
 	firstUniversityId?: ID | null;
 	secondUniversityId?: ID | null;
 	thirdUniversityId?: ID | null;
+	/** Mark Won (moves to the Won stage) / Lost (leaves the board), or Qualified to reopen. */
+	status?: LeadStatus;
 }
 
 export type DealMessageKind = 'message' | 'note';
@@ -340,7 +377,8 @@ export interface PipelineStage {
 /** GET /crm/deals/{id}/history: one system-written change ("Stage changed from New to Contacted"). */
 export interface DealChange {
 	id: ID;
-	action: 'create' | 'update';
+	/** "activity": a planned activity was added, done or reopened. */
+	action: 'create' | 'update' | 'activity';
 	field: string | null;
 	label: string;
 	oldValue: string | null;
@@ -349,14 +387,20 @@ export interface DealChange {
 	createdAt: string;
 }
 
-/** A pipeline card with a follow-up date. `id` is the deal's: it is the same record, not a copy. */
+/**
+ * A pipeline card's follow-up date, or one of its open planned activities (`kind: 'activity'`).
+ * `id` is the deal's: it is the same record, not a copy.
+ */
 export interface FollowUp {
+	kind: 'follow-up' | 'activity';
 	id: ID;
 	name: string;
 	stageId: ID;
 	stageName: string;
 	stageColor: string;
-	followUpDate: string;
+	dueDate: string;
+	followUpDate: string | null;
+	activity: DealActivity | null;
 	email: string | null;
 	phone: string | null;
 	socialMediaLink: string | null;
@@ -368,6 +412,8 @@ export interface FollowUp {
 export interface FollowUps {
 	today: string;
 	timezone: string;
+	/** Due before today and not done. */
+	overdue: FollowUp[];
 	dueToday: FollowUp[];
 	upcoming: FollowUp[];
 }
@@ -817,4 +863,19 @@ export interface SavedFilter {
 	page: string;
 	name: string;
 	query: string;
+}
+
+/** GET /crm/leads/facets: the values the Leads table's column filters offer. */
+export interface FacetValue {
+	value: string;
+	label: string;
+	count: number;
+}
+
+export interface LeadFacets {
+	status: FacetValue[];
+	salesperson: FacetValue[];
+	campaign: FacetValue[];
+	followUp: FacetValue[];
+	platform: FacetValue[];
 }

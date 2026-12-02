@@ -27,6 +27,8 @@ export const ENDPOINTS = {
 	dealStats: '/crm/deals/stats',
 	savedFilters: '/crm/saved-filters',
 	crmSearch: '/crm/search',
+	leadFacets: '/crm/leads/facets',
+	notifications: '/notifications',
 
 	boards: '/projects/boards',
 	taskLists: '/projects/lists',
@@ -67,4 +69,4 @@ export type ResourceEndpoint = keyof typeof ENDPOINTS;
  * prefixes still go to the API and everything else is answered by src/lib/mocks.
  * Add a module's prefix here once its backend endpoints exist.
  */
-export const LIVE_PREFIXES = ['/auth', '/me', '/businesses', '/crm', '/projects', '/settings', '/files'] as const;
+export const LIVE_PREFIXES = ['/auth', '/me', '/businesses', '/crm', '/projects', '/settings', '/files', '/notifications'] as const;

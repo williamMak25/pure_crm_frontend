@@ -22,8 +22,8 @@
 	import Select from '../ui/select/Select.svelte';
 	import SocialLink from './SocialLink.svelte';
 
-	// The lead form (like Odoo's): New, Save, Convert to Opportunity, Lost. Name, social link, tags and
-	// sales person first. Sales person, tags and priority universities are shared with the pipeline card.
+	// The lead form (like Odoo's): New, Save, Convert to Opportunity (Qualified), Unqualified, Lost. Name, social
+	// link, Campaign ID and sales person first. These and the priority universities are shared with the pipeline card.
 	interface Props {
 		open: boolean;
 		/** The lead to show; null starts a new one. */
@@ -131,7 +131,7 @@
 	}
 
 	/* ---------- saving ---------- */
-	let busy = $state<'' | 'save' | 'convert' | 'lost' | 'restore'>('');
+	let busy = $state<'' | 'save' | 'convert' | 'lost' | 'unqualified' | 'restore'>('');
 	const refresh = () => {
 		client.invalidateQueries({ queryKey: queryKeys.resource.all('leads') });
 		client.invalidateQueries({ queryKey: queryKeys.crm.all });
@@ -188,7 +188,7 @@
 	const setStatus = (status: LeadStatus) => save({ status }, true);
 	const onConvert = () =>
 		run('convert', async () => {
-			const result = await setStatus('New');
+			const result = await setStatus('Qualified');
 			if (result?.dealId) {
 				const dealId = result.dealId;
 				toast.success(`${result.name} is now an opportunity in ${result.stage ?? 'the pipeline'}`, { action: { label: 'Open', onClick: () => onopendeal(dealId) } });
@@ -201,10 +201,16 @@
 				if (result) toast.success(`${result.name} marked as lost`);
 			}
 		});
+	const onUnqualified = () =>
+		run('unqualified', async () => {
+			const result = await setStatus('Unqualified');
+			if (result) toast.success(result.dealId ? `${result.name} is unqualified and off the pipeline` : `${result.name} marked as unqualified`);
+		});
+	// A lead with a card goes back on the pipeline (Qualified); one without is simply open again.
 	const onRestore = () =>
 		run('restore', async () => {
-			const result = await setStatus('Open');
-			if (result) toast.success(`${result.name} is open again`);
+			const result = await setStatus(current?.dealId ? 'Qualified' : 'Open');
+			if (result) toast.success(result.dealId ? `${result.name} is back on the pipeline` : `${result.name} is open again`);
 		});
 
 	async function onNew() {
@@ -217,7 +223,9 @@
 	}
 
 	const status = $derived(current?.status ?? 'Open');
-	const inPipeline = $derived(!!current?.dealId);
+	// Unqualified and Lost leads are kept off the pipeline, even when they have a card.
+	const closed = $derived(status === 'Lost' || status === 'Unqualified');
+	const inPipeline = $derived(!!current?.dealId && !closed);
 	const linkPreview = $derived(normalizeSocialLink(form.socialMediaLink));
 </script>
 
@@ -226,14 +234,17 @@
 		<!-- Actions -->
 		<div class="flex flex-wrap items-center gap-2">
 			{#if canEdit}
-				{#if inPipeline && current?.dealId}
+				{#if closed}
+					<Button size="md" loading={busy === 'restore'} disabled={!!busy} onclick={onRestore}>Restore</Button>
+				{:else if inPipeline && current?.dealId}
 					<Button size="md" icon="arrowRight" onclick={() => current?.dealId && onopendeal(current.dealId)}>Open opportunity</Button>
 				{:else}
 					<Button size="md" loading={busy === 'convert'} disabled={!!busy} onclick={onConvert}>Convert to Opportunity</Button>
 				{/if}
-				{#if status === 'Lost'}
-					<Button variant="outline" size="md" loading={busy === 'restore'} disabled={!!busy} onclick={onRestore}>Restore</Button>
-				{:else if !inPipeline}
+				{#if !closed && status !== 'Won'}
+					{#if current}
+						<Button variant="outline" size="md" loading={busy === 'unqualified'} disabled={!!busy} onclick={onUnqualified}>Unqualified</Button>
+					{/if}
 					<Button variant="outline" size="md" loading={busy === 'lost'} disabled={!!busy} onclick={onLost}>Lost</Button>
 				{/if}
 			{:else}
@@ -252,7 +263,8 @@
 		</div>
 		{#if inPipeline}
 			<p class="rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
-				This lead is an opportunity in <b class="font-medium text-neutral-800">{current?.stage}</b>. Sales person, tags and priority universities are shared with its pipeline card.
+				{status === 'Won' ? 'This opportunity was won' : 'This lead is an opportunity'} in <b class="font-medium text-neutral-800">{current?.stage}</b>. Sales person, Campaign ID and
+				priority universities are shared with its pipeline card.
 			</p>
 		{/if}
 
@@ -293,13 +305,13 @@
 							{#if linkPreview && !errors.socialMediaLink}<SocialLink href={linkPreview} class="text-sm" />{/if}
 						</div>
 						<div class="flex flex-col gap-1.5">
-							<label for="lead-tags" class="text-sm text-neutral-800">Tags</label>
+							<label for="lead-tags" class="text-sm text-neutral-800">Campaign ID</label>
 							<div class="flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-neutral-200 px-2 py-1.5 focus-within:border-brand-500">
 								{#each form.tags as tag (tag)}
 									<span class="inline-flex items-center gap-1 rounded-full bg-brand-50 py-0.5 pr-1 pl-2.5 text-xs text-brand-700">
 										{tag}
 										{#if canEdit}
-											<button type="button" class="grid size-4 place-items-center rounded-full hover:bg-brand-100" aria-label="Remove tag {tag}" onclick={() => (form.tags = form.tags.filter((t) => t !== tag))}>
+											<button type="button" class="grid size-4 place-items-center rounded-full hover:bg-brand-100" aria-label="Remove Campaign ID {tag}" onclick={() => (form.tags = form.tags.filter((t) => t !== tag))}>
 												<Icon name="close" size={12} />
 											</button>
 										{/if}
@@ -309,7 +321,7 @@
 									<input
 										id="lead-tags"
 										bind:value={tagDraft}
-										placeholder={form.tags.length ? 'Add tag' : 'e.g. Ads, KS27112026'}
+										placeholder={form.tags.length ? 'Add Campaign ID' : 'e.g. KS27112026'}
 										class="min-w-[8rem] flex-1 border-0 bg-transparent p-1 text-sm outline-none focus:ring-0"
 										onkeydown={(e) => {
 											if (e.key === 'Enter' || e.key === ',') {
@@ -320,7 +332,7 @@
 										onblur={addTag}
 									/>
 								{:else if !form.tags.length}
-									<span class="px-1 text-sm text-neutral-400">No tags</span>
+									<span class="px-1 text-sm text-neutral-400">No Campaign ID</span>
 								{/if}
 							</div>
 						</div>

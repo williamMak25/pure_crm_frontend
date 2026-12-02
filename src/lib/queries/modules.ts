@@ -1,7 +1,7 @@
 import { createMutation, createQuery, keepPreviousData, useQueryClient } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
-import { cashFlowService, leadService, pipelineService, quotationService, salesOrderService, settingsService } from '#lib/services/index.ts';
-import type { Company, DealInput, DealMessageKind, DealUpdate, ID, LeadStatus, ModulePermission, PipelineStage, UserUpdate, UserWithPassword, SecuritySettings, TrendRange } from '#lib/types/index.ts';
+import { cashFlowService, leadService, notificationService, pipelineService, quotationService, salesOrderService, settingsService } from '#lib/services/index.ts';
+import type { Company, CrmPerson, DealInput, DealMessageKind, DealUpdate, ID, LeadStatus, ModulePermission, PipelineStage, UserUpdate, UserWithPassword, SecuritySettings, TrendRange } from '#lib/types/index.ts';
 import { useSwitchCompany } from './company';
 import { STALE } from './client';
 import { queryKeys } from './keys';
@@ -116,7 +116,7 @@ export function createMoveDealMutation(boardKey: () => readonly unknown[]) {
 }
 
 /**
- * Change a lead's status from the Leads table. "New" moves it into the pipeline; the toast links to the card.
+ * Change a lead's status from the Leads table. Qualified converts it to an opportunity; the toast links to the card.
  */
 export function createLeadStatusMutation(onopen: (dealId: string) => void) {
 	const client = useQueryClient();
@@ -125,9 +125,9 @@ export function createLeadStatusMutation(onopen: (dealId: string) => void) {
 		onSuccess: (lead, { status }) => {
 			client.invalidateQueries({ queryKey: queryKeys.resource.all('leads') });
 			client.invalidateQueries({ queryKey: queryKeys.crm.all });
-			if (status === 'New' && lead.dealId) {
+			if (status === 'Qualified' && lead.dealId) {
 				const dealId = lead.dealId;
-				toast.success(`${lead.name} moved to the pipeline (${lead.stage ?? 'New'} stage)`, {
+				toast.success(`${lead.name} is an opportunity in ${lead.stage ?? 'the pipeline'}`, {
 					action: { label: 'Open', onClick: () => onopen(dealId) }
 				});
 			} else {
@@ -166,6 +166,52 @@ export const createCrmPeopleQuery = (company: () => string, enabled: () => boole
 			staleTime: STALE.reference
 		};
 	});
+
+/** "New sales person": a name only. Refreshes the pickers and hands back the new person. */
+export function createAddSalespersonMutation(onDone: (person: CrmPerson) => void) {
+	const client = useQueryClient();
+	return createMutation(() => ({
+		mutationFn: (name: string) => pipelineService.createSalesperson(name),
+		onSuccess: (person) => {
+			client.invalidateQueries({ queryKey: queryKeys.crm.all });
+			toast.success(`${person.name} added as a sales person`);
+			onDone(person);
+		},
+		onError: (e: Error) => toast.error(e.message)
+	}));
+}
+
+/** Values for the Leads table's column filters. Refreshed with the rest of CRM. */
+export const createLeadFacetsQuery = (company: () => string) =>
+	createQuery(() => {
+		const id = company();
+		return {
+			queryKey: queryKeys.crm.leadFacets(id),
+			queryFn: ({ signal }: { signal: AbortSignal }) => leadService.facets(signal),
+			enabled: !!id
+		};
+	});
+
+/** The navbar bell. Polls so a newly assigned activity shows up without a reload. */
+export const createNotificationsQuery = (company: () => string) =>
+	createQuery(() => {
+		const id = company();
+		return {
+			queryKey: queryKeys.notifications(id),
+			queryFn: ({ signal }: { signal: AbortSignal }) => notificationService.list(signal),
+			enabled: !!id,
+			refetchInterval: 30_000,
+			refetchOnWindowFocus: true
+		};
+	});
+
+export function createReadNotificationMutation(company: () => string) {
+	const client = useQueryClient();
+	return createMutation(() => ({
+		mutationFn: (id: ID | 'all') => (id === 'all' ? notificationService.readAll() : notificationService.read(id)),
+		onSettled: () => client.invalidateQueries({ queryKey: queryKeys.notifications(company()) })
+	}));
+}
 
 /** The card's system-written change history ("Log Note" tab). */
 export const createDealHistoryQuery = (id: () => ID | null) =>

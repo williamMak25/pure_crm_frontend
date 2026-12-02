@@ -127,7 +127,7 @@ export const GROUP_OPTIONS = [
 	{ value: 'stage', label: 'Stage' },
 	{ value: 'university', label: 'University' },
 	{ value: 'platform', label: 'Social platform' },
-	{ value: 'tag', label: 'Tag' }
+	{ value: 'tag', label: 'Campaign ID' }
 ];
 export const DATE_GROUP_OPTIONS = [
 	{ value: 'created', label: 'Creation date' },
@@ -161,7 +161,7 @@ export const FIELD_LABELS: Record<ListFilter | 'priority' | 'q', string> = {
 	consultant: 'Consultant',
 	university: 'University',
 	stage: 'Stage',
-	tag: 'Tag',
+	tag: 'Campaign ID',
 	platform: 'Platform',
 	followUp: 'Follow-up',
 	created: 'Created',

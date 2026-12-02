@@ -20,8 +20,9 @@
     rowHref?: (row: T) => string;
     onview?: (row: T) => void;
     cell?: Snippet<[T, Column<T>]>;
-    /** Extra filter params (status, type…) controlled by the page. */
-    filters?: Record<string, string>;
+    headerCell?: Snippet<[Column<T>]>;
+    /** Extra filter params (status, type…) controlled by the page. A list repeats the parameter. */
+    filters?: Record<string, string | string[]>;
     filterControls?: Snippet;
     emptyTitle?: string;
     /** Search to start with (and to switch to when it changes, e.g. a new `?q=`). */
@@ -36,6 +37,7 @@
     rowHref,
     onview,
     cell,
+    headerCell,
     filters = {},
     filterControls,
     emptyTitle,
@@ -89,7 +91,9 @@
         title={emptyTitle ?? "No records found"}
         description={searchTerm.current
           ? `Nothing matches “${searchTerm.current}”. Try a different keyword.`
-          : "New records will appear here."}
+          : Object.keys(filters).length
+            ? "Nothing matches the filters. Clear them to see every record."
+            : "New records will appear here."}
       />
     </div>
   {:else}
@@ -99,6 +103,7 @@
       {rowHref}
       {onview}
       {cell}
+      {headerCell}
       {caption}
       dimmed={query.isPlaceholderData}
     />

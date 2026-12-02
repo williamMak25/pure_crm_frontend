@@ -4,6 +4,7 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import Dropdown from '../ui/dropdown/Dropdown.svelte';
 	import GlobalSearch from './GlobalSearch.svelte';
+	import NotificationBell from './NotificationBell.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
 	import Skeleton from '../ui/skeleton/Skeleton.svelte';
 
@@ -69,9 +70,6 @@
 		<button type="button" class="grid size-10 place-items-center rounded-lg text-neutral-800 hover:bg-neutral-100 md:hidden" aria-label="Search" onclick={() => (searchOpen = !searchOpen)}>
 			<Icon name="search" />
 		</button>
-		<button type="button" class="relative grid size-10 place-items-center rounded-lg text-neutral-800 hover:bg-neutral-100" aria-label="Notifications, 1 unread">
-			<Icon name="bell" />
-			<span class="absolute top-2 right-2.5 size-2 rounded-full border border-white bg-brand-600"></span>
-		</button>
+		<NotificationBell />
 	</div>
 </header>
