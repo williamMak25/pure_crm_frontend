@@ -39,10 +39,10 @@
 	}: { deal: DealDetail; locked?: boolean; readonly?: boolean; initialTab?: 'note' | 'activity' | 'files' } = $props();
 
 	/**
-	 * "Send Message" is switched off for now. Its composer, API and stored messages are kept: set this
-	 * back to true to bring the tab back. While it is off, past messages still show under Log Note.
+	 * "Send Message" emails the contact (the API sends it through Resend). Set to false to hide the tab;
+	 * sent emails still show under Log Note.
 	 */
-	const SEND_MESSAGE_ENABLED = false;
+	const SEND_MESSAGE_ENABLED = true;
 
 	type Tab = 'message' | 'note' | 'activity' | 'files';
 	// Files are the lead's (shared with the Leads tab); the count comes from the same cached list.
@@ -53,16 +53,16 @@
 		{ v: 'activity' as Tab, l: 'Activity' },
 		{ v: 'files' as Tab, l: files.data?.length ? `Files (${files.data.length})` : 'Files' }
 	]);
-	let tab = $state<Tab>(untrack(() => initialTab) ?? (SEND_MESSAGE_ENABLED ? 'message' : 'note'));
+	let tab = $state<Tab>(untrack(() => initialTab) ?? 'note');
 	let search = $state('');
 	const term = debounced(() => search);
 
 	const me = createMeQuery();
 	const people = createCrmPeopleQuery(() => ui.companyId);
-	// "Send Message" shows the whole timeline; "Log Note" the notes plus the change history.
+	// "Send Message" shows the sent emails; "Log Note" everything (notes, emails and the change history).
 	const messages = createDealMessagesQuery(
 		() => deal.id,
-		() => (SEND_MESSAGE_ENABLED && tab === 'note' ? 'note' : undefined),
+		() => (tab === 'message' ? 'message' : undefined),
 		() => term.current
 	);
 	const changes = createDealHistoryQuery(() => deal.id);
@@ -76,9 +76,11 @@
 	);
 
 	/* ---------- composers ---------- */
-	let draft = $state({ body: '', to: '', subject: '' });
+	// To defaults to the contact's email (following edits in the form) until the user types another address.
+	let draft = $state<{ body: string; to: string | null; subject: string }>({ body: '', to: null, subject: '' });
+	const draftTo = $derived(draft.to ?? deal.email ?? '');
 	let noteDraft = $state('');
-	const send = createSendMessageMutation(() => deal.id, () => (draft = { body: '', to: '', subject: '' }));
+	const send = createSendMessageMutation(() => deal.id, () => (draft = { body: '', to: null, subject: '' }), 'Email sent');
 	const logNote = createSendMessageMutation(() => deal.id, () => (noteDraft = ''));
 
 	const ACTIVITY_KINDS: { kind: ActivityKind; icon: IconName }[] = [
@@ -105,7 +107,8 @@
 	const DATE_FIELDS = new Set(['follow_up_date', 'expected_date']);
 	const changeValue = (c: DealChange, v: string | null) => {
 		if (!v) return 'empty';
-		if (c.field && DATE_FIELDS.has(c.field)) return formatDate(v);
+		// A follow-up marked done is logged as "Done" (the date is cleared).
+		if (c.field && DATE_FIELDS.has(c.field)) return /^\d{4}-/.test(v) ? formatDate(v) : v;
 		if (c.field === 'opened_at') return timeLabel(v);
 		if (c.field === 'rating') return `${v} ★`;
 		return v;
@@ -191,7 +194,7 @@
 			</p>
 			{#if msg.kind === 'message'}
 				<div class="flex flex-col gap-1 self-start rounded-lg bg-brand-50 px-2.5 py-2 text-sm text-neutral-700">
-					{#if msg.recipient}<span class="text-xs text-neutral-500">To: {msg.recipient}</span>{/if}
+					<span class="inline-flex items-center gap-1 text-xs text-neutral-500"><Icon name="mail" size={14} />Email{msg.recipient ? ` to ${msg.recipient}` : ''}</span>
 					{#if msg.subject}<span>Subject: {msg.subject}</span>{/if}
 					<span class="whitespace-pre-wrap">{msg.body}</span>
 				</div>
@@ -347,36 +350,49 @@
 		{#if readonly}
 			<!-- View-only roles: no composer. -->
 		{:else if tab === 'message' && SEND_MESSAGE_ENABLED}
+			<!-- An email to the contact, from the company's name; replies go to the sender's own inbox. -->
 			<form
-				class="flex gap-2.5"
+				class="flex flex-col gap-2"
 				onsubmit={(e) => {
 					e.preventDefault();
-					if (!draft.body.trim()) return;
-					send.mutate({ kind: 'message', body: draft.body.trim(), to: draft.to.trim() || undefined, subject: draft.subject.trim() || undefined });
+					if (!draft.body.trim() || !draft.subject.trim() || !draftTo.trim()) return;
+					send.mutate({ kind: 'message', body: draft.body.trim(), to: draftTo.trim(), subject: draft.subject.trim() });
 				}}
 			>
-				<Avatar src={me.data?.avatar} name={me.data?.name ?? 'You'} size={32} />
-				<div class="flex min-w-0 flex-1 flex-col gap-1">
-					<div class="flex h-[42px] items-center gap-2 rounded-lg border border-neutral-200 px-3 focus-within:border-brand-500">
-						<input bind:value={draft.body} placeholder="Where are you going to?" aria-label="Message" class="h-full w-full border-0 bg-transparent p-0 text-sm outline-none placeholder:text-neutral-400 focus:ring-0" />
-						<button type="button" class="text-neutral-600 hover:text-brand-600" aria-label="Insert the contact's social media link" disabled={!deal.socialMediaLink} onclick={() => (draft.body = `${draft.body} ${deal.socialMediaLink}`.trim())}>
-							<Icon name="link" size={18} />
-						</button>
-						<button type="button" class="text-neutral-600 hover:text-brand-600" aria-label="Insert smiley" onclick={() => (draft.body += ' 🙂')}>
-							<Icon name="smile" size={18} />
-						</button>
-					</div>
-					<div class="flex items-end gap-3">
-						<div class="flex flex-1 flex-col text-xs text-neutral-400">
-							<label class="flex items-center gap-1">To:
-								<input bind:value={draft.to} placeholder={deal.email ?? ''} class="w-48 border-0 border-b border-neutral-300 bg-transparent p-0 text-xs text-neutral-700 focus:border-brand-500 focus:ring-0" />
-							</label>
-							<label class="flex items-center gap-1">Subject:
-								<input bind:value={draft.subject} class="w-48 border-0 border-b border-neutral-300 bg-transparent p-0 text-xs text-neutral-700 focus:border-brand-500 focus:ring-0" />
-							</label>
-						</div>
-						<Button type="submit" size="sm" loading={send.isPending} disabled={!draft.body.trim()}>Send</Button>
-					</div>
+				<label class="flex h-9 items-center gap-2 border-b border-neutral-200 text-sm text-neutral-500 focus-within:border-brand-500">
+					<span class="w-16 shrink-0">To</span>
+					<input
+						type="email"
+						required
+						value={draftTo}
+						oninput={(e) => (draft.to = e.currentTarget.value)}
+						placeholder="name@example.com"
+						class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-neutral-800 focus:ring-0"
+					/>
+				</label>
+				<label class="flex h-9 items-center gap-2 border-b border-neutral-200 text-sm text-neutral-500 focus-within:border-brand-500">
+					<span class="w-16 shrink-0">Subject</span>
+					<input bind:value={draft.subject} required maxlength="200" class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-neutral-800 focus:ring-0" />
+				</label>
+				<textarea
+					bind:value={draft.body}
+					required
+					rows="4"
+					maxlength="10000"
+					placeholder="Write your email"
+					aria-label="Email message"
+					class="scrollbar-thin resize-y rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-800 placeholder:text-neutral-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-50"
+				></textarea>
+				<div class="flex items-center gap-3">
+					<p class="min-w-0 flex-1 text-xs text-neutral-500">
+						{#if me.data?.email && !me.data.email.endsWith('@no-login.invalid')}Replies go to {me.data.email}.{/if}
+					</p>
+					<button type="button" class="text-neutral-600 hover:text-brand-600 disabled:opacity-40" aria-label="Insert the contact's social media link" title="Insert the social media link" disabled={!deal.socialMediaLink} onclick={() => (draft.body = `${draft.body} ${deal.socialMediaLink}`.trim())}>
+						<Icon name="link" size={18} />
+					</button>
+					<Button type="submit" size="sm" loading={send.isPending} disabled={!draft.body.trim() || !draft.subject.trim() || !draftTo.trim()}>
+						<Icon name="send" size={16} />Send
+					</Button>
 				</div>
 			</form>
 		{:else}

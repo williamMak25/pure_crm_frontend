@@ -27,6 +27,8 @@
     emptyTitle?: string;
     /** Search to start with (and to switch to when it changes, e.g. a new `?q=`). */
     initialSearch?: string;
+    /** The (debounced) search term whenever it changes, e.g. to export what the table shows. */
+    onsearch?: (term: string) => void;
   }
 
   let {
@@ -42,6 +44,7 @@
     filterControls,
     emptyTitle,
     initialSearch = "",
+    onsearch,
   }: Props = $props();
 
   let pageSize = $state(10);
@@ -51,6 +54,7 @@
     if (initialSearch !== lastInitial) search = lastInitial = initialSearch;
   });
   const searchTerm = debounced(() => search);
+  $effect(() => onsearch?.(searchTerm.current));
 
   // The selected page is tied to the current filter set, so changing search /
   // page size / filters falls back to page 1 without an $effect.

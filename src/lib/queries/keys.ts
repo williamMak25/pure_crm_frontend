@@ -52,6 +52,14 @@ export const queryKeys = {
 	finance: {
 		cashFlow: (range: TrendRange) => ['finance', 'cash-flow', range] as const
 	},
+	hr: {
+		all: ['hr'] as const,
+		employeeOptions: (company: string) => ['hr', 'employee-options', company] as const,
+		leaveTypes: (company: string) => ['hr', 'leave-types', company] as const,
+		leaveBalance: (employee: ID, year: number) => ['hr', 'leave-balance', employee, year] as const,
+		attendanceSheet: (day: string) => ['hr', 'attendance-sheet', day] as const,
+		payrollSummary: (month: string) => ['hr', 'payroll-summary', month] as const
+	},
 	settings: {
 		roles: ['settings', 'roles'] as const,
 		permissions: (roleId: ID) => ['settings', 'permissions', roleId] as const,

@@ -1,7 +1,7 @@
 /**
  * DEVELOPMENT-ONLY mock API. Reached only through `request()` in services/http.ts
  * when API_MOCK=true. Emulates latency so loading skeletons are visible.
- * Auth, /me, /businesses, CRM, Projects and Settings are served by the real API (LIVE_PREFIXES).
+ * Auth, /me, /businesses, CRM, Projects, Settings and HR are served by the real API (LIVE_PREFIXES).
  */
 import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import { ApiError, type RequestOptions } from '#lib/services/http.ts';
@@ -37,12 +37,6 @@ const collections: Record<string, object[]> = {
 	[ENDPOINTS.invoiceHistory]: db.invoiceHistory,
 	[ENDPOINTS.incomeExpenses]: db.incomeExpenses,
 	[ENDPOINTS.transactions]: db.transactions,
-	[ENDPOINTS.employees]: db.employees,
-	[ENDPOINTS.attendance]: db.attendance,
-	[ENDPOINTS.leaves]: db.leaves,
-	[ENDPOINTS.payroll]: db.payroll,
-	[ENDPOINTS.salaryHistory]: db.salaryHistory,
-	[ENDPOINTS.departments]: db.departments,
 };
 
 export async function handleMockRequest<T>(method: string, path: string, opts: RequestOptions): Promise<T> {

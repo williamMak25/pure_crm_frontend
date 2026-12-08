@@ -53,21 +53,8 @@ function redirectToLogin() {
 	window.location.assign(`/login?next=${encodeURIComponent(next)}`);
 }
 
-/**
- * Single entry point for every API call. Services call this; components never do.
- * When API_MOCK=true (local development only) requests are answered by
- * src/lib/mocks, except paths in LIVE_PREFIXES — the mock module is dynamically
- * imported, so it is dropped from production bundles when the flag is off.
- *
- * Sessions live in httpOnly cookies. A 401 triggers one silent refresh and a retry;
- * if that fails too, the browser goes to /login.
- */
-export async function request<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<T> {
-	if (API_MOCK && !isLive(path)) {
-		const { handleMockRequest } = await import('#lib/mocks/router.ts');
-		return handleMockRequest<T>(method, path, opts);
-	}
-
+/** fetch with the session cookie and the selected company; a 401 refreshes the session once and retries. */
+async function fetchWithSession(method: Method, path: string, opts: RequestOptions): Promise<Response> {
 	const headers: Record<string, string> = {};
 	if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
 	// Every company stands on its own: the API scopes each request to the one picked in the switcher.
@@ -86,7 +73,25 @@ export async function request<T>(method: Method, path: string, opts: RequestOpti
 		if (await refreshSession()) res = await send();
 		if (res.status === 401) redirectToLogin();
 	}
+	return res;
+}
 
+/**
+ * Single entry point for every API call. Services call this; components never do.
+ * When API_MOCK=true (local development only) requests are answered by
+ * src/lib/mocks, except paths in LIVE_PREFIXES — the mock module is dynamically
+ * imported, so it is dropped from production bundles when the flag is off.
+ *
+ * Sessions live in httpOnly cookies. A 401 triggers one silent refresh and a retry;
+ * if that fails too, the browser goes to /login.
+ */
+export async function request<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<T> {
+	if (API_MOCK && !isLive(path)) {
+		const { handleMockRequest } = await import('#lib/mocks/router.ts');
+		return handleMockRequest<T>(method, path, opts);
+	}
+
+	const res = await fetchWithSession(method, path, opts);
 	const text = await res.text();
 	const data = text ? JSON.parse(text) : undefined;
 	if (!res.ok) {
@@ -95,10 +100,28 @@ export async function request<T>(method: Method, path: string, opts: RequestOpti
 	return data as T;
 }
 
+/** Save a file the API sends (e.g. an Excel export), named as the API suggests or `fallbackName`. */
+export async function download(path: string, query: Query | undefined, fallbackName: string): Promise<void> {
+	const res = await fetchWithSession('GET', path, { query });
+	if (!res.ok) {
+		const data = await res.json().catch(() => undefined);
+		throw new ApiError((data as { message?: string })?.message ?? res.statusText, res.status, data);
+	}
+	const disposition = res.headers.get('Content-Disposition') ?? '';
+	const match = /filename\*=UTF-8''([^;]+)/i.exec(disposition) ?? /filename="?([^";]+)"?/i.exec(disposition);
+	const url = URL.createObjectURL(await res.blob());
+	const link = Object.assign(document.createElement('a'), { href: url, download: match ? decodeURIComponent(match[1]) : fallbackName });
+	document.body.append(link);
+	link.click();
+	link.remove();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const http = {
 	get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>('GET', path, { query, signal }),
 	post: <T>(path: string, body?: unknown) => request<T>('POST', path, { body }),
 	put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
 	patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, { body }),
-	delete: <T>(path: string) => request<T>('DELETE', path)
+	delete: <T>(path: string) => request<T>('DELETE', path),
+	download
 };

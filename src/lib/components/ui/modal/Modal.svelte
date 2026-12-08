@@ -38,9 +38,11 @@
 	}: Props = $props();
 </script>
 
+<!-- Toasts stay clickable (closable) while a dialog is open, and clicking one doesn't close the dialog. -->
 <Dialog
 	{open}
 	{role}
+	persistentElements={[() => document.getElementById('toasts')]}
 	onOpenChange={(e) => {
 		if (!e.open) onclose();
 	}}

@@ -7,21 +7,15 @@
 import type {
 	Activity,
 	AttentionItem,
-	Attendance,
 	Business,
 	CashFlow,
 	Consultant,
 	Contact,
 	CustomerInvoice,
-	Department,
-	Employee,
 	IncomeExpense,
 	InvoiceHistory,
-	LeaveRequest,
 	OutstandingPayment,
 	Payment,
-	PayrollRecord,
-	SalaryChange,
 	PipelineStage,
 	Product,
 	Quotation,
@@ -264,91 +258,3 @@ export const cashFlow = (range: TrendRange): CashFlow => {
 	};
 };
 
-/* ---------- HR ---------- */
-const empNames = ['Aung Aung', 'Min Thu', 'Khant Ko', 'Oo Lay Gyi', 'Bo Aung', 'Khin Myo', 'Lay Lay', 'Jue Jue', 'Aye Myo', 'Khin Khin'];
-const departmentsList = ['Sales', 'Finance', 'Marketing', 'Operations', 'Academic'];
-export const employees: Employee[] = Array.from({ length: 42 }, (_, i) => ({
-	id: `e${i + 1}`,
-	employeeNo: `EMP-${String(i + 1).padStart(3, '0')}`,
-	name: pick(empNames, i),
-	department: pick(departmentsList, i),
-	position: pick(['Executive', 'Manager', 'Officer', 'Coordinator', 'Teacher'], i),
-	business: pick(BUSINESSES, i),
-	joinDate: day(i).replace('2026', '2025'),
-	status: pick(['Active', 'Active', 'On Leave', 'Inactive'] as Status[], i)
-}));
-
-export const attendance: Attendance[] = Array.from({ length: 50 }, (_, i) => {
-	const status = pick(['Present', 'Present', 'Late', 'Absent', 'On Leave'] as Status[], i);
-	const off = status === 'Absent' || status === 'On Leave';
-	return {
-		id: `att${i + 1}`,
-		employee: pick(empNames, i),
-		department: pick(departmentsList, i),
-		date: '15 Oct 2026',
-		checkIn: off ? '-' : status === 'Late' ? '09:42 AM' : '08:55 AM',
-		checkOut: off ? '-' : '05:30 PM',
-		hours: off ? '-' : status === 'Late' ? '7h 48m' : '8h 35m',
-		status
-	};
-});
-
-export const leaves: LeaveRequest[] = Array.from({ length: 24 }, (_, i) => ({
-	id: `lv${i + 1}`,
-	employee: pick(empNames, i),
-	leaveType: pick(['Annual Leave', 'Sick Leave', 'Casual Leave', 'Unpaid Leave'], i),
-	from: day(i),
-	to: day(i + 1),
-	days: (i % 3) + 1,
-	reason: pick(['Family event', 'Medical appointment', 'Personal matter', 'Travel'], i),
-	status: pick(['Pending', 'Approved', 'Rejected', 'Approved'] as Status[], i)
-}));
-
-export const payroll: PayrollRecord[] = Array.from({ length: 57 }, (_, i) => {
-	const basic = 240000;
-	const allowance = 20000;
-	const overtime = 50000;
-	const bonus = 20000;
-	const deduction = 30000;
-	return {
-		id: `pr${i + 1}`,
-		employeeNo: `EMP-${String(i + 1).padStart(3, '0')}`,
-		employee: pick(empNames, i),
-		business: pick(['Anime House', 'PURE Education', 'GPM', 'GPM', 'PURE Education', 'GPM', 'Anime House', 'PURE Education', 'GPM', 'Anime House'], i),
-		department: pick(['Design', 'Marketing', 'HR', 'Finance', 'IT', 'Finance', 'HR', 'Marketing', 'Design', 'Finance'], i),
-		month: 'October 2026',
-		basic,
-		allowance,
-		overtime,
-		bonus,
-		deduction,
-		netPay: basic + allowance + overtime + bonus - deduction,
-		paymentDate: '2026-10-24',
-		status: pick(['Draft', 'Pending', 'Paid'] as Status[], i)
-	};
-});
-
-export const salaryHistory: SalaryChange[] = Array.from({ length: 36 }, (_, i) => {
-	const previousSalary = 200000 + (i % 4) * 40000;
-	return {
-		id: `sh${i + 1}`,
-		employeeNo: `EMP-${String((i % 20) + 1).padStart(3, '0')}`,
-		employee: pick(empNames, i),
-		business: pick(BUSINESSES, i),
-		department: pick(departmentsList, i),
-		previousSalary,
-		newSalary: previousSalary + 40000,
-		effectiveDate: `2026-${String((i % 9) + 1).padStart(2, '0')}-01`,
-		reason: pick(['Annual increment', 'Promotion', 'Adjustment', 'Probation passed'], i),
-		approvedBy: 'Micheal Jame'
-	};
-});
-
-export const departments: Department[] = departmentsList.map((name, i) => ({
-	id: `dp${i + 1}`,
-	name,
-	head: pick(empNames, i * 2),
-	business: pick(BUSINESSES, i),
-	employees: 6 + i * 3,
-	status: 'Active'
-}));

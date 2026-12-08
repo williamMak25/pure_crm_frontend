@@ -10,9 +10,8 @@
 
 	const columns: Column<Consultant>[] = [
 		{ key: 'name', label: 'Consultant Name' },
-		{ key: 'country', label: 'Country' },
 		{ key: 'email', label: 'Email' },
-		{ key: 'company', label: 'Company' },
+		{ key: 'phone', label: 'Phone Number' },
 		{ key: 'status', label: 'Status', format: 'status' },
 		{ key: 'id', label: 'Action', format: 'view' }
 	];

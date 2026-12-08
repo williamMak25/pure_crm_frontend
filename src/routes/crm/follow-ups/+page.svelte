@@ -119,7 +119,7 @@
 					class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-sm text-neutral-700 hover:border-green-500 hover:text-green-600 disabled:opacity-50"
 					title="Follow-up done: clears the date"
 					disabled={clearDate.isPending}
-					onclick={() => clearDate.mutate({ id: item.id, body: { followUpDate: null } })}
+					onclick={() => clearDate.mutate({ id: item.id, body: { followUpDone: true } })}
 				>
 					<Icon name="check" size={16} />Done
 				</button>

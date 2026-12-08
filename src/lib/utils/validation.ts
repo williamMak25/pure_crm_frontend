@@ -10,7 +10,8 @@ export type FormErrors = Record<string, string | undefined>;
 export function validate(fields: FormField[], values: FormValues): FormErrors {
 	const errors: FormErrors = {};
 	for (const f of fields) {
-		const v = (values[f.name] ?? '').trim();
+		// Number inputs bind numbers, so stringify before trimming.
+		const v = String(values[f.name] ?? '').trim();
 		if (f.required && !v) errors[f.name] = `${f.label} is required`;
 		else if (v && f.type === 'email' && !EMAIL.test(v)) errors[f.name] = 'Enter a valid email address';
 		else if (v && f.type === 'url' && socialLinkError(normalizeSocialLink(v))) errors[f.name] = socialLinkError(normalizeSocialLink(v));
@@ -24,7 +25,7 @@ export function toPayload(fields: FormField[], values: FormValues) {
 	const out: Record<string, string | number> = {};
 	for (const f of fields) {
 		const v = values[f.name];
-		if (v === undefined || v === '') continue;
+		if (v === undefined || v === null || String(v) === '') continue;
 		out[f.name] = f.type === 'number' ? Number(v) : f.type === 'url' ? normalizeSocialLink(v) : v;
 	}
 	return out;

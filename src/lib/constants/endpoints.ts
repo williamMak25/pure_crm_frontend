@@ -49,9 +49,20 @@ export const ENDPOINTS = {
 	cashFlow: '/finance/cash-flow',
 
 	employees: '/hr/employees',
+	employeeOptions: '/hr/employees/options',
+	salary: (employeeId: string) => `/hr/employees/${employeeId}/salary`,
 	attendance: '/hr/attendance',
+	attendanceSheet: '/hr/attendance/sheet',
 	leaves: '/hr/leaves',
+	leaveTypes: '/hr/leaves/types',
+	leaveBalance: '/hr/leaves/balance',
+	leaveDecision: (id: string, decision: 'approve' | 'reject') => `/hr/leaves/${id}/${decision}`,
 	payroll: '/hr/payroll',
+	payrollRun: '/hr/payroll/run',
+	payrollPay: '/hr/payroll/pay',
+	payrollSummary: '/hr/payroll/summary',
+	payrollExport: '/hr/payroll/export',
+	salaryHistoryExport: '/hr/salary-history/export',
 	salaryHistory: '/hr/salary-history',
 	departments: '/hr/departments',
 
@@ -69,4 +80,4 @@ export type ResourceEndpoint = keyof typeof ENDPOINTS;
  * prefixes still go to the API and everything else is answered by src/lib/mocks.
  * Add a module's prefix here once its backend endpoints exist.
  */
-export const LIVE_PREFIXES = ['/auth', '/me', '/businesses', '/crm', '/projects', '/settings', '/files', '/notifications'] as const;
+export const LIVE_PREFIXES = ['/auth', '/me', '/businesses', '/crm', '/projects', '/settings', '/files', '/notifications', '/hr'] as const;

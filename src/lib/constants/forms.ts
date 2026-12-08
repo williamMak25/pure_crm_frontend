@@ -2,7 +2,7 @@
  * Field schemas for every "Add New …" drawer in the Figma file (564px, two
  * 252px columns, Cancel / Save footer). Keys map 1:1 to API payload fields.
  */
-export type FieldType = 'text' | 'email' | 'tel' | 'url' | 'number' | 'date' | 'select' | 'textarea';
+export type FieldType = 'text' | 'email' | 'tel' | 'url' | 'number' | 'date' | 'time' | 'select' | 'textarea';
 
 export interface FormField {
 	name: string;
@@ -10,7 +10,7 @@ export interface FormField {
 	type?: FieldType;
 	placeholder?: string;
 	required?: boolean;
-	options?: string[];
+	options?: (string | { label: string; value: string })[];
 	/** Span both columns (textareas, long inputs). */
 	full?: boolean;
 	/** Options loaded at runtime instead of `options`: the business units, or the company's consultants (value = user id). */
@@ -22,6 +22,10 @@ export interface FormField {
 const PAYMENT_METHODS = ['KBZ Pay', 'Wave Pay', 'AYA Pay', 'Cash', 'Bank Transfer'];
 const business = (): FormField => ({ name: 'business', label: 'Business', type: 'select', source: 'businesses', required: true });
 const status = (options: string[]): FormField => ({ name: 'status', label: 'Status', type: 'select', options });
+
+/** A copy of `fields` with runtime options for some selects, e.g. `{ departmentId: departments }`. */
+export const withOptions = (fields: FormField[], options: Record<string, FormField['options']>) =>
+	fields.map((f) => (f.name in options ? { ...f, options: options[f.name] } : f));
 
 export const FORMS = {
 	contact: [
@@ -55,8 +59,6 @@ export const FORMS = {
 	],
 	consultant: [
 		{ name: 'name', label: 'Consultant Name', required: true, placeholder: 'Enter consultant name' },
-		{ name: 'company', label: 'Company', required: true, placeholder: 'Enter company' },
-		{ name: 'country', label: 'Country', required: true, placeholder: 'Enter country' },
 		{ name: 'email', label: 'Email', type: 'email', required: true, placeholder: 'name@example.com' },
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: 'Enter phone number' },
 		status(['Active', 'Inactive'])
@@ -156,56 +158,44 @@ export const FORMS = {
 		status(['Pending', 'Completed', 'Rejected']),
 		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Optional note' }
 	],
+	/** HR forms: the employee, department and leave type dropdowns are filled by the pages (`withOptions`). */
 	employee: [
 		{ name: 'name', label: 'Full Name', required: true, placeholder: 'Enter full name' },
-		{ name: 'employeeNo', label: 'Employee ID', required: true, placeholder: 'EMP-000' },
-		{ name: 'email', label: 'Email', type: 'email', required: true, placeholder: 'name@example.com' },
+		{ name: 'employeeNo', label: 'Employee ID', placeholder: 'Blank = next number (EMP-001)' },
+		{ name: 'email', label: 'Email', type: 'email', placeholder: 'name@example.com' },
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: '09 xxx xxx xxx' },
-		{ name: 'department', label: 'Department', type: 'select', required: true, options: ['Sales', 'Finance', 'Marketing', 'Operations', 'Academic'] },
-		{ name: 'position', label: 'Position', required: true, placeholder: 'Enter position' },
-		business(),
-		{ name: 'joinDate', label: 'Join Date', type: 'date', required: true },
+		{ name: 'departmentId', label: 'Department', type: 'select', options: [], placeholder: 'No department' },
+		{ name: 'position', label: 'Position', placeholder: 'Enter position' },
+		{ name: 'joinDate', label: 'Join Date', type: 'date' },
 		{ name: 'salary', label: 'Basic Salary', type: 'number', placeholder: '0' },
 		status(['Active', 'On Leave', 'Inactive'])
 	],
 	attendance: [
-		{ name: 'employee', label: 'Employee', required: true, placeholder: 'Enter employee name' },
+		{ name: 'employeeId', label: 'Employee', type: 'select', required: true, options: [] },
 		{ name: 'date', label: 'Date', type: 'date', required: true },
-		{ name: 'checkIn', label: 'Check In', placeholder: '09:00 AM' },
-		{ name: 'checkOut', label: 'Check Out', placeholder: '05:30 PM' },
+		{ name: 'checkIn', label: 'Check In', type: 'time' },
+		{ name: 'checkOut', label: 'Check Out', type: 'time' },
 		status(['Present', 'Late', 'Absent', 'On Leave']),
 		{ name: 'notes', label: 'Notes', placeholder: 'Optional note' }
 	],
-	leave: [
-		{ name: 'employee', label: 'Employee', required: true, placeholder: 'Enter employee name' },
-		{ name: 'leaveType', label: 'Leave Type', type: 'select', required: true, options: ['Annual Leave', 'Sick Leave', 'Casual Leave', 'Unpaid Leave'] },
-		{ name: 'from', label: 'From', type: 'date', required: true },
-		{ name: 'to', label: 'To', type: 'date', required: true },
-		{ name: 'reason', label: 'Reason', type: 'textarea', full: true, required: true, placeholder: 'Reason for leave' }
-	],
 	payroll: [
-		{ name: 'employee', label: 'Employee', required: true, placeholder: 'Enter employee name' },
-		{ name: 'month', label: 'Pay Month', required: true, placeholder: 'October 2026' },
 		{ name: 'basic', label: 'Basic Salary', type: 'number', required: true, placeholder: '0' },
 		{ name: 'allowance', label: 'Allowances', type: 'number', placeholder: '0' },
 		{ name: 'overtime', label: 'Overtime', type: 'number', placeholder: '0' },
 		{ name: 'bonus', label: 'Bonus', type: 'number', placeholder: '0' },
 		{ name: 'deduction', label: 'Deductions', type: 'number', placeholder: '0' },
-		{ name: 'paymentDate', label: 'Payment Date', type: 'date' },
-		{ name: 'method', label: 'Payment Method', type: 'select', options: PAYMENT_METHODS },
-		status(['Draft', 'Pending', 'Paid'])
+		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Optional note' }
 	],
 	salaryChange: [
-		{ name: 'employee', label: 'Employee', required: true, placeholder: 'Enter employee name' },
-		{ name: 'newSalary', label: 'New Salary', type: 'number', required: true, placeholder: '0' },
+		{ name: 'employeeId', label: 'Employee', type: 'select', required: true, options: [], full: true },
+		{ name: 'newSalary', label: 'New Basic Salary', type: 'number', required: true, placeholder: '0' },
 		{ name: 'effectiveDate', label: 'Effective Date', type: 'date', required: true },
 		{ name: 'reason', label: 'Reason', type: 'select', required: true, options: ['Annual increment', 'Promotion', 'Adjustment', 'Probation passed'] },
 		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Optional note' }
 	],
 	department: [
 		{ name: 'name', label: 'Department Name', required: true, placeholder: 'Enter department name' },
-		{ name: 'head', label: 'Department Head', placeholder: 'Enter name' },
-		business(),
+		{ name: 'headId', label: 'Department Head', type: 'select', options: [], placeholder: 'No head' },
 		status(['Active', 'Inactive'])
 	],
 	user: [

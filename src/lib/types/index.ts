@@ -306,6 +306,8 @@ export interface DealUpdate
 	phone?: string | null;
 	socialMediaLink?: string | null;
 	followUpDate?: string | null;
+	/** The follow-up is done: clears the date and logs "Done". */
+	followUpDone?: boolean;
 	consultantId?: ID | null;
 	openedAt?: string;
 	universityId?: ID | null;
@@ -666,77 +668,161 @@ export interface CashFlow {
 }
 
 /* ---------- HR & Payroll ---------- */
+export type EmployeeStatus = 'Active' | 'On Leave' | 'Inactive';
+export type AttendanceStatus = 'Present' | 'Late' | 'Absent' | 'On Leave';
+export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
+export type PayrollStatus = 'Pending' | 'Paid';
+export type PaymentMethod = 'Cash' | 'KBZ Pay' | 'AYA Pay' | 'Wave Pay' | 'Bank Transfer' | 'Card';
+
+export interface Department {
+	id: ID;
+	name: string;
+	headId: ID | null;
+	head: string | null;
+	/** Employees who aren't inactive. */
+	employees: number;
+	status: 'Active' | 'Inactive' | 'Pending';
+}
+
 export interface Employee {
 	id: ID;
 	employeeNo: string;
 	name: string;
-	department: string;
-	position: string;
-	business: string;
-	joinDate: string;
-	status: Status;
-}
-
-export interface Attendance {
-	id: ID;
-	employee: string;
-	department: string;
-	date: string;
-	checkIn: string;
-	checkOut: string;
-	hours: string;
-	status: Status;
-}
-
-export interface LeaveRequest {
-	id: ID;
-	employee: string;
-	leaveType: string;
-	from: string;
-	to: string;
-	days: number;
-	reason: string;
-	status: Status;
-}
-
-export interface PayrollRecord {
-	id: ID;
-	employeeNo: string;
-	employee: string;
-	business: string;
-	department: string;
-	month: string;
-	basic: number;
-	allowance: number;
-	overtime: number;
-	bonus: number;
-	deduction: number;
-	netPay: number;
-	paymentDate: string;
-	status: Status;
+	email: string | null;
+	phone: string | null;
+	departmentId: ID | null;
+	department: string | null;
+	position: string | null;
+	joinDate: string | null;
+	/** Basic salary; changed through "Change Salary" so it is recorded in Salary History. */
+	salary: number;
+	status: EmployeeStatus;
 }
 
 /** One salary change for an employee (HR → Salary History). */
 export interface SalaryChange {
 	id: ID;
+	employeeId: ID;
 	employeeNo: string;
 	employee: string;
-	business: string;
-	department: string;
-	previousSalary: number;
+	department: string | null;
+	/** Null for the starting salary. */
+	previousSalary: number | null;
 	newSalary: number;
 	effectiveDate: string;
 	reason: string;
-	approvedBy: string;
+	notes: string | null;
+	approvedBy: string | null;
+	createdAt: string;
 }
 
-export interface Department {
+export interface SalaryChangeInput {
+	newSalary: number;
+	effectiveDate: string;
+	reason: string;
+	notes?: string;
+}
+
+export interface Attendance {
+	id: ID;
+	employeeId: ID;
+	employeeNo: string;
+	employee: string;
+	department: string | null;
+	date: string;
+	/** "09:00" */
+	checkIn: string | null;
+	checkOut: string | null;
+	hours: number | null;
+	status: AttendanceStatus;
+	notes: string | null;
+}
+
+export interface AttendanceSheetRow {
+	employeeId: ID;
+	employeeNo: string;
+	employee: string;
+	department: string | null;
+	attendance: Attendance | null;
+	/** The approved leave type covering the day. */
+	onLeave: string | null;
+}
+
+export interface AttendanceMark {
+	employeeId: ID;
+	status: AttendanceStatus;
+	checkIn?: string | null;
+	checkOut?: string | null;
+	notes?: string | null;
+}
+
+export interface LeaveType {
 	id: ID;
 	name: string;
-	head: string;
-	business: string;
+	isPaid: boolean;
+	/** Null = no yearly limit. */
+	daysPerYear: number | null;
+}
+
+export interface LeaveRequest {
+	id: ID;
+	employeeId: ID;
+	employeeNo: string;
+	employee: string;
+	department: string | null;
+	leaveTypeId: ID;
+	leaveType: string;
+	isPaid: boolean;
+	startDate: string;
+	endDate: string;
+	days: number;
+	reason: string | null;
+	status: ApprovalStatus;
+	decidedBy: string | null;
+	decidedAt: string | null;
+	createdAt: string;
+}
+
+export interface LeaveBalance {
+	leaveTypeId: ID;
+	leaveType: string;
+	isPaid: boolean;
+	allowance: number | null;
+	used: number;
+	pending: number;
+	remaining: number | null;
+}
+
+export interface PayrollRecord {
+	id: ID;
+	employeeId: ID;
+	employeeNo: string;
+	employee: string;
+	department: string | null;
+	/** "2026-12" */
+	month: string;
+	basic: number;
+	allowance: number;
+	overtime: number;
+	bonus: number;
+	/** Unpaid leave and absent days, deducted at basic / days in the month. */
+	unpaidDays: number;
+	deduction: number;
+	netPay: number;
+	paymentDate: string | null;
+	paymentMethod: PaymentMethod | null;
+	status: PayrollStatus;
+	notes: string | null;
+}
+
+export interface PayrollSummary {
+	month: string;
 	employees: number;
-	status: Status;
+	total: number;
+	paid: number;
+	pending: number;
+	paidCount: number;
+	pendingCount: number;
 }
 
 /* ---------- Settings ---------- */

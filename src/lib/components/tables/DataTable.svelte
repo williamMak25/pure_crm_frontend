@@ -1,9 +1,7 @@
 <script lang="ts" generics="T extends { id: string }">
 	import type { Snippet } from 'svelte';
-	import SocialLink from '../crm/SocialLink.svelte';
-	import StatusBadge from '../ui/badge/StatusBadge.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
-	import { formatDate, formatMoney, formatNumber } from '#lib/utils/format.ts';
+	import CellValue from './CellValue.svelte';
 	import type { Column } from './types';
 
 	interface Props {
@@ -12,7 +10,7 @@
 		/** Turns the "View" action into a link. */
 		rowHref?: (row: T) => string;
 		onview?: (row: T) => void;
-		/** Override rendering of any cell. Return nothing to fall back to default. */
+		/** Override rendering of every cell; render `<CellValue>` for the columns it doesn't handle. */
 		cell?: Snippet<[T, Column<T>]>;
 		/** Extra header content after a column's label, e.g. an Excel-style filter button. */
 		headerCell?: Snippet<[Column<T>]>;
@@ -51,16 +49,6 @@
 						<td class="px-3 text-center whitespace-nowrap text-neutral-700 {col.align === 'left' ? 'text-left' : ''}">
 							{#if cell}
 								{@render cell(row, col)}
-							{:else if col.format === 'status'}
-								<StatusBadge status={String(row[col.key])} />
-							{:else if col.format === 'money'}
-								{formatMoney(Number(row[col.key]))}
-							{:else if col.format === 'number'}
-								{formatNumber(Number(row[col.key]))}
-							{:else if col.format === 'date'}
-								{formatDate(row[col.key] as string | null)}
-							{:else if col.format === 'link'}
-								<SocialLink href={row[col.key] as string | null} class="max-w-56" />
 							{:else if col.format === 'view'}
 								{#if rowHref}
 									<a href={rowHref(row)} class="inline-flex items-center gap-1.5 rounded px-1 text-neutral-700 hover:text-brand-600">
@@ -72,7 +60,7 @@
 									</button>
 								{/if}
 							{:else}
-								{row[col.key]}
+								<CellValue {row} {col} />
 							{/if}
 						</td>
 					{/each}

@@ -61,6 +61,7 @@ export const MODULE_TABS = {
 	],
 	hr: [
 		{ label: 'Employee', href: '/hr/employees' },
+		{ label: 'Department', href: '/hr/departments' },
 		{ label: 'Attendance', href: '/hr/attendance' },
 		{ label: 'Leave', href: '/hr/leave' },
 		{ label: 'Payroll', href: '/hr/payroll' },

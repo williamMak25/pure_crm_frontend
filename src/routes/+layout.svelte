@@ -18,7 +18,7 @@
 
   $effect(() => {
     if (
-      !["/crm", "/projects", "/settings"].some((p) =>
+      !["/crm", "/projects", "/settings", "/hr"].some((p) =>
         page.url.pathname.startsWith(p)
       )
     ) {
@@ -65,6 +65,9 @@
       </div>
     </div>
   {/if}
-  <Toaster position="top-right" richColors closeButton />
+  <!-- Bottom-right, clear of dialog headers. Open dialogs keep #toasts clickable (Modal's persistentElements). -->
+  <div id="toasts" class="contents">
+    <Toaster position="bottom-right" richColors closeButton />
+  </div>
   <ConfirmDialog />
 </QueryClientProvider>

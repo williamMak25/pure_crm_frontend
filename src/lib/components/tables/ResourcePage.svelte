@@ -35,6 +35,8 @@
 		canAdd?: boolean;
 		/** Pre-fill the table search, e.g. from `?q=` when coming from the navbar search. */
 		initialSearch?: string;
+		/** The table's search term whenever it changes. */
+		onsearch?: (term: string) => void;
 		/** Open the page's own form instead of the generic "Add New …" drawer. */
 		onadd?: () => void;
 		/** After the generic drawer created a record, e.g. to refresh other caches. */
@@ -57,6 +59,7 @@
 		filterControls,
 		canAdd = true,
 		initialSearch = '',
+		onsearch,
 		onadd,
 		oncreated
 	}: Props = $props();
@@ -74,7 +77,7 @@
 		{#if canAdd}<Button size="lg" icon="plus" onclick={() => (onadd ? onadd() : (formOpen = true))}>{addLabel}</Button>{/if}
 	{/snippet}
 
-	<ResourceTable {name} {service} {columns} caption={addLabel.replace('Add ', '') + ' list'} {rowHref} {initialSearch}
+	<ResourceTable {name} {service} {columns} caption={addLabel.replace('Add ', '') + ' list'} {rowHref} {initialSearch} {onsearch}
 		onview={onview ?? ((r) => (viewing = r))}
 		{cell}
 		{headerCell}

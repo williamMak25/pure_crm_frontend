@@ -270,10 +270,10 @@ export const createDealActivitiesQuery = (id: () => ID | null) =>
 		};
 	});
 
-export const createSendMessageMutation = (dealId: () => ID, onDone?: () => void) =>
+export const createSendMessageMutation = (dealId: () => ID, onDone?: () => void, success?: string) =>
 	createPipelineMutation(
 		(body: Parameters<typeof pipelineService.createMessage>[1]) => pipelineService.createMessage(dealId(), body),
-		{ onDone }
+		{ success, onDone }
 	);
 
 export const createAddActivityMutation = (dealId: () => ID, onDone?: () => void) =>
