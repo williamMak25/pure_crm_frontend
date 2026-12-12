@@ -55,6 +55,8 @@
 			owner: d?.owner?.id ?? '',
 			followUpDate: d?.followUpDate ?? '',
 			date: d?.date ?? '',
+			intake: d?.intake ?? '',
+			lostReason: d?.lostReason ?? '',
 			tags: [...(d?.tags ?? [])],
 			universityId: d?.university?.id ?? '',
 			firstUniversityId: d?.firstUniversity?.id ?? '',
@@ -124,6 +126,8 @@
 					owner: form.owner || undefined,
 					followUpDate: form.followUpDate || null,
 					date: form.date || null,
+					intake: blank(form.intake),
+					lostReason: blank(form.lostReason),
 					tags: form.tags,
 					universityId: form.universityId || null,
 					firstUniversityId: form.firstUniversityId || null,
@@ -194,6 +198,10 @@
 		</div>
 		<DateField bind:value={form.followUpDate} label="Follow-up Date" disabled={locked} error={shown('followUpDate')} />
 		<DateField bind:value={form.date} label="Expected Closing" disabled={locked} error={shown('date')} />
+		{#if deal}
+			<Input bind:value={form.intake} label="Intake" placeholder="e.g. Jan 2027" maxlength={100} disabled={locked} />
+			<Input bind:value={form.lostReason} label="Lost Reason" placeholder="Why the student didn't go ahead" maxlength={300} disabled={locked} />
+		{/if}
 
 		<div class="flex flex-col gap-2 sm:col-span-2">
 			<label for="deal-tags" class="text-sm text-neutral-800">Campaign ID</label>

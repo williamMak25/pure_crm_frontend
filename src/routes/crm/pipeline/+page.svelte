@@ -3,6 +3,7 @@
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { page } from '$app/state';
 	import DealDialog from '#lib/components/crm/DealDialog.svelte';
+	import OdooImportModal from '#lib/components/crm/OdooImportModal.svelte';
 	import PipelineChart from '#lib/components/crm/PipelineChart.svelte';
 	import PipelineColumn from '#lib/components/crm/PipelineColumn.svelte';
 	import PipelineSearchBar from '#lib/components/crm/PipelineSearchBar.svelte';
@@ -75,6 +76,7 @@
 	const canAdd = $derived(can(me.data, 'crm', 'create'));
 	const canDelete = $derived(can(me.data, 'crm', 'delete'));
 	const manageStages = $derived(!!me.data?.isCompanySuperAdmin);
+	let importOpen = $state(false);
 	const stageRefs = $derived((fullPipeline.data ?? pipeline.data ?? []).map((s) => ({ id: s.id, name: s.name })));
 
 	/* ---------- moving cards ---------- */
@@ -153,6 +155,7 @@
 
 <ModuleLayout {...MODULES.crm}>
 	{#snippet action()}
+		{#if canAdd}<Button variant="outline-brand" size="lg" icon="upload" onclick={() => (importOpen = true)}>Import from Odoo</Button>{/if}
 		{#if manageStages}<Button size="lg" icon="plus" onclick={() => (stageOpen = true)}>Add Pipeline</Button>{/if}
 	{/snippet}
 
@@ -319,3 +322,5 @@
 		}
 	}}
 />
+
+<OdooImportModal open={importOpen} onclose={() => (importOpen = false)} />

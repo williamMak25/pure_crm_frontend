@@ -1,6 +1,7 @@
 import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import type {
 	LeadInput,
+	OdooImportResult,
 	DealStats,
 	SavedFilter,
 	ActivityKind,
@@ -56,6 +57,12 @@ export const pipelineService = {
 	removeStage: (id: ID, moveTo?: ID) =>
 		http.delete<void>(`${ENDPOINTS.pipeline}/${id}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ''}`),
 
+	/** "Import from Odoo": cards from an Odoo pipeline export (.xlsx). `dryRun` only previews. */
+	importOdoo: (file: File, dryRun: boolean) => {
+		const form = new FormData();
+		form.append('data', file);
+		return http.post<OdooImportResult>(`${ENDPOINTS.pipeline}/import`, form, { dryRun: String(dryRun) });
+	},
 	createDeal: (stageId: ID, body: DealInput) => http.post<Deal>(`${ENDPOINTS.pipeline}/${stageId}/deals`, body),
 	deal: (id: ID, signal?: AbortSignal) => http.get<DealDetail>(`${ENDPOINTS.deals}/${id}`, undefined, signal),
 	/** Also moves a card: pass `stageId` and/or `position`. */

@@ -296,6 +296,25 @@ export interface DealDetail extends Deal {
 	thirdUniversity: Ref | null;
 	/** The lead's status; null when the card's contact isn't a lead. */
 	status: LeadStatus | null;
+	/** Study intake, e.g. "Jan 2027". */
+	intake?: string | null;
+	lostReason?: string | null;
+}
+
+/** What "Import from Odoo" did, or would do (`dryRun`). */
+export interface OdooImportResult {
+	dryRun: boolean;
+	rows: number;
+	created: number;
+	/** Already imported (same contact and card name). */
+	skipped: number;
+	newContacts: number;
+	newUniversities: string[];
+	/** Added by name only (no sign-in). */
+	newSalespeople: string[];
+	/** Cards per app stage. */
+	stages: Record<string, number>;
+	warnings: string[];
 }
 
 export interface DealUpdate
@@ -315,6 +334,8 @@ export interface DealUpdate
 	followUpDone?: boolean;
 	consultantId?: ID | null;
 	openedAt?: string;
+	intake?: string | null;
+	lostReason?: string | null;
 	universityId?: ID | null;
 	firstUniversityId?: ID | null;
 	secondUniversityId?: ID | null;

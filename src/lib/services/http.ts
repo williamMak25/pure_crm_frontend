@@ -56,7 +56,9 @@ function redirectToLogin() {
 /** fetch with the session cookie and the selected project; a 401 refreshes the session once and retries. */
 async function fetchWithSession(method: Method, path: string, opts: RequestOptions): Promise<Response> {
 	const headers: Record<string, string> = {};
-	if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+	// FormData (file uploads) sets its own multipart Content-Type.
+	const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+	if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
 	// The whole app is one company. Only the Projects module reads the project picked in its dropdown.
 	if (ui.projectId) headers['X-Project'] = ui.projectId;
 	const send = () =>
@@ -65,7 +67,7 @@ async function fetchWithSession(method: Method, path: string, opts: RequestOptio
 			signal: opts.signal,
 			credentials: 'include',
 			headers,
-			body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+			body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined
 		});
 
 	let res = await send();
@@ -119,7 +121,7 @@ export async function download(path: string, query: Query | undefined, fallbackN
 
 export const http = {
 	get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>('GET', path, { query, signal }),
-	post: <T>(path: string, body?: unknown) => request<T>('POST', path, { body }),
+	post: <T>(path: string, body?: unknown, query?: Query) => request<T>('POST', path, { body, query }),
 	put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
 	patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, { body }),
 	delete: <T>(path: string) => request<T>('DELETE', path),
