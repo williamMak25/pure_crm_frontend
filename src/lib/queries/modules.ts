@@ -2,7 +2,6 @@ import { createMutation, createQuery, keepPreviousData, useQueryClient } from '@
 import { toast } from 'svelte-sonner';
 import { cashFlowService, leadService, notificationService, pipelineService, quotationService, salesOrderService, settingsService } from '#lib/services/index.ts';
 import type { Company, CrmPerson, DealInput, DealMessageKind, DealUpdate, ID, LeadStatus, ModulePermission, PipelineStage, UserUpdate, UserWithPassword, SecuritySettings, TrendRange } from '#lib/types/index.ts';
-import { useSwitchCompany } from './company';
 import { STALE } from './client';
 import { queryKeys } from './keys';
 
@@ -334,49 +333,6 @@ export function createSavePermissionsMutation(roleId: () => ID | undefined) {
 
 export const createCompanyQuery = () =>
 	createQuery(() => ({ queryKey: queryKeys.settings.company, queryFn: settingsService.company, staleTime: STALE.reference }));
-
-export function createSaveCompanyMutation() {
-	const client = useQueryClient();
-	return createMutation(() => ({
-		mutationFn: (body: Partial<Company>) => settingsService.saveCompany(body),
-		onSuccess: (data) => {
-			client.setQueryData(queryKeys.settings.company, data);
-			// The switcher follows a rename (it matches the company by id).
-			client.invalidateQueries({ queryKey: queryKeys.app.businesses });
-			toast.success('Company details saved');
-		},
-		onError: (e: Error) => toast.error(e.message)
-	}));
-}
-
-/** Super admins: add a company and switch to it. */
-export function createAddCompanyMutation(onDone?: () => void) {
-	const client = useQueryClient();
-	const switchCompany = useSwitchCompany();
-	return createMutation(() => ({
-		mutationFn: (name: string) => settingsService.createCompany(name),
-		onSuccess: async (created) => {
-			await client.invalidateQueries({ queryKey: queryKeys.app.businesses });
-			switchCompany({ id: created.id, name: created.name });
-			toast.success(`${created.name} created. You're now working in it.`);
-			onDone?.();
-		},
-		onError: (e: Error) => toast.error(e.message)
-	}));
-}
-
-/** Super admins: delete the selected company (refused while it has records). The switcher moves on. */
-export function createDeleteCompanyMutation() {
-	const client = useQueryClient();
-	return createMutation(() => ({
-		mutationFn: (id: ID) => settingsService.deleteCompany(id),
-		onSuccess: () => {
-			client.invalidateQueries({ queryKey: queryKeys.app.businesses });
-			toast.success('Company deleted');
-		},
-		onError: (e: Error) => toast.error(e.message)
-	}));
-}
 
 export const createRemoveFromCompanyMutation = (onDone?: () => void) =>
 	createUserMutation((id: ID) => settingsService.removeFromCompany(id), 'Removed from this company', () => onDone?.());

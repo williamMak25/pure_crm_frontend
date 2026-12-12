@@ -24,7 +24,6 @@ export const NAV_ITEMS: NavItem[] = [
 		match: '/settings',
 		children: [
 			{ label: 'User Management', href: '/settings/users' },
-			{ label: 'Company Management', href: '/settings/company' },
 			{ label: 'Roles & Permissions', href: '/settings/roles' }
 		]
 	}

@@ -41,6 +41,7 @@ export const queryKeys = {
 	},
 	notifications: (business: string) => ['notifications', business] as const,
 	files: (entity: string, id: ID) => ['files', entity, id] as const,
+	projects: ['projects', 'spaces'] as const,
 	boards: {
 		all: ['boards'] as const,
 		detail: (id: ID) => ['boards', 'detail', id] as const,

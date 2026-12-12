@@ -118,21 +118,12 @@
 				<section class="flex flex-col gap-4 rounded-xl bg-white p-4 sm:p-5">
 					<h2 class="border-b border-neutral-200 pb-3 text-md font-medium text-neutral-800">Roles</h2>
 					<Select
-						label="Role in this company"
+						label="Role"
 						value={roleId}
 						disabled={!canEditSettings}
 						options={(roles.data ?? []).map((r) => ({ label: r.name, value: r.id }))}
 						onchange={(e) => (draftRole = e.currentTarget.value)}
 					/>
-					<div class="flex flex-col gap-1.5">
-						<span class="text-sm text-neutral-800">Companies</span>
-						<div class="flex flex-wrap gap-2">
-							{#each user.data.companies as name (name)}
-								<span class="inline-flex items-center rounded-full border border-neutral-200 px-2.5 py-0.5 text-xs text-neutral-700">{name}</span>
-							{/each}
-						</div>
-						<span class="text-xs text-neutral-500">The role above applies to this company only. Each company sets its own.</span>
-					</div>
 					<div class="flex justify-end gap-3 border-t border-neutral-100 pt-4">
 						<Button variant="outline" size="md" disabled={!dirty} onclick={reset}>Cancel</Button>
 						<Button size="md" disabled={!dirty || !canEditSettings} loading={saveAccess.isPending} onclick={save}>Save Changes</Button>
@@ -171,25 +162,25 @@
 						description={isMe
 							? "You can't deactivate your own account."
 							: isSuperAdmin
-								? 'Inactive people are signed out of every company and can’t sign in.'
-								: 'Only a super admin can change this: it affects every company this person belongs to.'}
+								? 'Inactive people are signed out and can’t sign in.'
+								: 'Only a super admin can change this.'}
 						disabled={isMe || !isSuperAdmin || setStatus.isPending}
 						onchange={(v) => setStatus.mutate({ status: v ? 'Active' : 'Inactive' })}
 					/>
 				</div>
 				{#if canEditSettings && !isMe}
 					<div class="flex flex-col gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-						<p class="text-sm text-neutral-600">Take {u.name} out of this company. Their account and other companies stay.</p>
+						<p class="text-sm text-neutral-600">Take {u.name} out of PURE Education. They can no longer sign in to the app.</p>
 						<Button
 							variant="outline-brand"
 							size="md"
 							icon="logout"
 							loading={removeMember.isPending}
 							onclick={async () =>
-								(await confirmAction({ title: 'Remove from company?', message: `${u.name} will lose access to this company. Their account stays.`, confirmLabel: 'Remove' })) &&
+								(await confirmAction({ title: 'Remove user?', message: `${u.name} will lose access to PURE Education.`, confirmLabel: 'Remove' })) &&
 								removeMember.mutate(u.id)}
 						>
-							Remove from company
+							Remove user
 						</Button>
 					</div>
 				{/if}

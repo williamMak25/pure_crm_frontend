@@ -5,6 +5,7 @@ import type {
 	BoardAccess,
 	BoardDetail,
 	BoardMember,
+	Business,
 	ChecklistItem,
 	ID,
 	Task,
@@ -17,6 +18,12 @@ import type {
 } from '#lib/types/index.ts';
 import { http } from './http';
 import { createResourceService } from './resource.service';
+
+export const projectService = {
+	/** Every project in the Projects dropdown (PURE Education, Anime House, GPM…). */
+	list: (signal?: AbortSignal) => http.get<Business[]>(ENDPOINTS.projectSpaces, undefined, signal),
+	create: (name: string) => http.post<Business>(ENDPOINTS.projectSpaces, { name })
+};
 
 export const boardService = {
 	...createResourceService<Board, { title: string; visibility: Visibility }>(ENDPOINTS.boards),

@@ -31,6 +31,7 @@ export const ENDPOINTS = {
 	notifications: '/notifications',
 
 	boards: '/projects/boards',
+	projectSpaces: '/projects/spaces',
 	taskLists: '/projects/lists',
 	tasks: '/projects/tasks',
 	checklistItems: '/projects/checklist-items',

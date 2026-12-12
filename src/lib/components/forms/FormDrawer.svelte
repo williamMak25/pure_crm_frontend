@@ -53,8 +53,14 @@
 		return f.current && !options.some((o) => o.value === f.current!.value) ? [f.current, ...options] : options;
 	}
 
-	const blank = () => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? ''])) as FormValues;
+	const blank = () => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? f.default ?? ''])) as FormValues;
 	let values = $state<FormValues>(blank());
+	// Fields can arrive after the drawer was made (e.g. once the user's permissions load): give them a value.
+	$effect.pre(() => {
+		for (const f of fields) if (!(f.name in values)) values[f.name] = initial[f.name] ?? f.default ?? '';
+	});
+	// Fields with `showIf` come and go with the other answers (e.g. Role only for a new login).
+	const visible = $derived(fields.filter((f) => !f.showIf || f.showIf(values)));
 	let errors = $state<FormErrors>({});
 	let touched = $state(false);
 	const formId = `form-${Math.random().toString(36).slice(2, 8)}`;
@@ -69,13 +75,13 @@
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		touched = true;
-		errors = validate(fields, values);
+		errors = validate(visible, values);
 		if (Object.values(errors).some(Boolean)) {
 			(document.querySelector(`#${formId} [aria-invalid="true"]`) as HTMLElement | null)?.focus();
 			return;
 		}
 		try {
-			await onsubmit(toPayload(fields, values));
+			await onsubmit(toPayload(visible, values));
 			close();
 		} catch {
 			/* error toast is raised by the mutation */
@@ -83,12 +89,12 @@
 	}
 
 	// Live re-validation after the first submit attempt.
-	const liveErrors = $derived(touched ? validate(fields, values) : errors);
+	const liveErrors = $derived(touched ? validate(visible, values) : errors);
 </script>
 
 <Modal {open} {title} {placement} {width} onclose={close}>
 	<form id={formId} novalidate onsubmit={submit} class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
-		{#each fields as f (f.name)}
+		{#each visible as f (f.name)}
 			<div class={f.full ? 'sm:col-span-2' : ''}>
 				{#if f.type === 'select'}
 					<Select

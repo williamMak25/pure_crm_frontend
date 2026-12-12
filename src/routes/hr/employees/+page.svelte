@@ -15,6 +15,7 @@
 	import { toast } from 'svelte-sonner';
 	import TempPasswordModal from '#lib/components/settings/TempPasswordModal.svelte';
 	import { createEmployeeAccountsQuery, createHrMutation } from '#lib/queries/hr.ts';
+	import { createRolesQuery } from '#lib/queries/modules.ts';
 	import { employeeService } from '#lib/services/index.ts';
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -51,10 +52,20 @@
 		...(offerNew && canCreate ? [{ label: '+ Create new login', value: NEW_LOGIN }] : []),
 		...(accounts.data ?? []).filter((a) => !a.employeeId || a.employeeId === own).map((a) => ({ label: `${a.name} (${a.email})`, value: a.id }))
 	];
-	const addFields = $derived(withOptions(FORMS.employee, { userId: accountOptions() }));
+	// "Login Role" for a new login: Staff unless someone who may add users (Setting · Create) picks another.
+	const canPickRole = $derived(!!me.data && (me.data.isSuperuser || can(me.data, 'settings', 'create')));
+	const roles = createRolesQuery();
+	const roleOptions = $derived(
+		(canPickRole ? (roles.data ?? []) : [])
+			.filter((r) => !r.isSystem || me.data?.isCompanySuperAdmin)
+			.map((r) => ({ label: r.name, value: r.id }))
+	);
+	const withRoles = (fields: typeof FORMS.employee) =>
+		canPickRole ? withOptions(fields, { loginRoleId: roleOptions }) : fields.filter((f) => f.name !== 'loginRoleId');
+	const addFields = $derived(withRoles(withOptions(FORMS.employee, { userId: accountOptions() })));
 	// The salary changes through "Change Salary", so it is recorded in Salary History.
 	const editFields = $derived(
-		withOptions(FORMS.employee, { userId: accountOptions(editing?.id, !editing?.userId) })
+		withRoles(withOptions(FORMS.employee, { userId: accountOptions(editing?.id, !editing?.userId) }))
 			.filter((f) => f.name !== 'salary')
 			.map((f) => (f.name === 'userId' ? { ...f, placeholder: 'No login account' } : f))
 	);
@@ -64,27 +75,29 @@
 	const create = createHrMutation((body: Record<string, unknown>) => employeeService.create(body as Partial<Employee>), {
 		success: (e) => `${e.name} added`
 	});
-	const login = createHrMutation((id: string) => employeeService.createLogin(id), {
+	const login = createHrMutation(({ id, roleId }: { id: string; roleId?: string }) => employeeService.createLogin(id, roleId), {
 		onDone: (r) => {
 			if (r.temporaryPassword) password = { user: { name: r.name, email: r.email }, temporaryPassword: r.temporaryPassword };
 			else toast.success(`${r.employee.name} is linked to the existing account ${r.email}`);
 		}
 	});
 
-	/** Split "Create a new login" off a form payload; it needs the employee's email. */
-	function takeNewLogin(body: Record<string, unknown>, email: unknown) {
+	/** Split "Create a new login" (and its role) off a form payload; it needs the employee's email. */
+	function takeNewLogin(body: Record<string, unknown>, email: unknown): false | { roleId?: string } {
+		const roleId = body.loginRoleId ? String(body.loginRoleId) : undefined;
+		delete body.loginRoleId;
 		if (body.userId !== NEW_LOGIN) return false;
 		delete body.userId;
 		if (!email) {
 			toast.error('Add the employee\'s email to create their login: it is their sign-in name.');
 			throw new Error('email required');
 		}
-		return true;
+		return { roleId };
 	}
 	/** The employee is saved either way; a failed login can be created again from their View. */
-	async function createLogin(employee: Employee) {
+	async function createLogin(employee: Employee, roleId?: string) {
 		try {
-			await login.mutateAsync(employee.id);
+			await login.mutateAsync({ id: employee.id, roleId });
 		} catch {
 			/* the mutation toasts the error */
 		}
@@ -99,13 +112,13 @@
 		const wantsLogin = takeNewLogin(body, body.email);
 		const employee = await create.mutateAsync(body);
 		adding = false;
-		if (wantsLogin) await createLogin(employee);
+		if (wantsLogin) await createLogin(employee, wantsLogin.roleId);
 	}
 	async function submitEdit(payload: Record<string, string | number>) {
 		const body: Record<string, unknown> = editPayload(editFields, editInitial, payload);
 		const wantsLogin = takeNewLogin(body, payload.email);
 		const employee = await update.mutateAsync({ id: editing!.id, body });
-		if (wantsLogin) await createLogin(employee);
+		if (wantsLogin) await createLogin(employee, wantsLogin.roleId);
 	}
 
 	let status = $state('');

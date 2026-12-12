@@ -53,12 +53,12 @@ function redirectToLogin() {
 	window.location.assign(`/login?next=${encodeURIComponent(next)}`);
 }
 
-/** fetch with the session cookie and the selected company; a 401 refreshes the session once and retries. */
+/** fetch with the session cookie and the selected project; a 401 refreshes the session once and retries. */
 async function fetchWithSession(method: Method, path: string, opts: RequestOptions): Promise<Response> {
 	const headers: Record<string, string> = {};
 	if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-	// Every company stands on its own: the API scopes each request to the one picked in the switcher.
-	if (ui.companyId) headers['X-Company'] = ui.companyId;
+	// The whole app is one company. Only the Projects module reads the project picked in its dropdown.
+	if (ui.projectId) headers['X-Project'] = ui.projectId;
 	const send = () =>
 		fetch(buildUrl(path, opts.query), {
 			method,

@@ -1,34 +1,38 @@
-const COMPANY_KEY = 'pure-erp:company';
+const PROJECT_KEY = 'pure-erp:project';
 
-function storedCompany(): string {
+function storedProject(): string {
 	try {
-		return localStorage.getItem(COMPANY_KEY) ?? '';
+		return localStorage.getItem(PROJECT_KEY) ?? '';
 	} catch {
 		return ''; // private mode / blocked storage
 	}
 }
 
-/** Global UI state shared by the shell (sidebar) and pages (company switcher). */
+/** Global UI state shared by the shell (sidebar) and pages. */
 class UiStore {
 	/** Desktop: collapse sidebar to the icon rail ("Menu Close" variant in Figma). */
 	sidebarCollapsed = $state(false);
 	/** Tablet/mobile: off-canvas sidebar. */
 	mobileNavOpen = $state(false);
-	/** Name of the company selected in the navbar switcher (kept in sync with the company list). */
+	/**
+	 * The one company the app works in (PURE Education). Set from the signed-in user once it loads;
+	 * queries use it as part of their cache key.
+	 */
 	business = $state('');
-	#companyId = $state(typeof window === 'undefined' ? '' : storedCompany());
+	companyId = $state('');
+	#projectId = $state(typeof window === 'undefined' ? '' : storedProject());
 
 	/**
-	 * Id of the selected company. Sent with every API request (X-Company), so each company's data stays
-	 * separate. Remembered in this browser so a reload keeps the same company.
+	 * Project picked in the Projects page dropdown (Anime House, GPM…). Sent as X-Project, which only the
+	 * Projects module reads. Empty means the main company's own boards. Remembered in this browser.
 	 */
-	get companyId() {
-		return this.#companyId;
+	get projectId() {
+		return this.#projectId;
 	}
-	set companyId(id: string) {
-		this.#companyId = id;
+	set projectId(id: string) {
+		this.#projectId = id;
 		try {
-			localStorage.setItem(COMPANY_KEY, id);
+			localStorage.setItem(PROJECT_KEY, id);
 		} catch {
 			/* not remembered, still works for this visit */
 		}

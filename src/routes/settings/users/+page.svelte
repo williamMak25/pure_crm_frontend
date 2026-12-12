@@ -24,7 +24,7 @@
 	let justCreated: UserWithPassword | null = null;
 	// An existing account just joins this company and keeps its password: no password dialog for that.
 	const invite = createAddUserMutation((r) => {
-		if (r.existingAccount) toast.info(`${r.user.name} already had an account and now belongs to this company too.`);
+		if (r.existingAccount) toast.info(`${r.user.name} already had an account and now belongs to PURE Education too.`);
 		else justCreated = r;
 	});
 	let inviteOpen = $state(false);
@@ -37,7 +37,6 @@
 		{ key: 'name', label: 'Name', align: 'left', minWidth: 200 },
 		{ key: 'email', label: 'Email' },
 		{ key: 'role', label: 'Role' },
-		{ key: 'companies', label: 'Companies' },
 		{ key: 'lastActive', label: 'Last Active' },
 		{ key: 'status', label: 'Status', format: 'status' },
 		{ key: 'id', label: 'Action', format: 'view' }
@@ -81,8 +80,6 @@
 				{:else if col.key === 'email'}
 					<!-- Sales people and consultants added by name in CRM have a placeholder address and can't sign in. -->
 					{#if u.email.endsWith('@no-login.invalid')}<span class="text-neutral-400 italic">No sign-in (added in CRM)</span>{:else}{u.email}{/if}
-				{:else if col.key === 'companies'}
-					{u.companies.join(', ')}
 				{:else if col.key === 'lastActive'}
 					{formatRelative(u.lastActive)}
 				{:else if col.format === 'view'}

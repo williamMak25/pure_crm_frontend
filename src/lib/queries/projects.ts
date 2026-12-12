@@ -1,14 +1,37 @@
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
-import { boardService } from '#lib/services/index.ts';
+import { boardService, projectService } from '#lib/services/index.ts';
+import { ui } from '#lib/stores/ui.svelte.ts';
 import type { BoardAccess, BoardDetail, ID, ListParams, TaskUpdate, Visibility } from '#lib/types/index.ts';
 import { queryKeys } from './keys';
 import { createListQuery } from './resource';
 
 export const BOARDS = 'boards';
 
+/** Boards of the project picked in the dropdown (`project` keeps each project's pages apart in the cache). */
 export const createBoardsQuery = (params: () => ListParams) =>
-	createListQuery(() => ({ name: BOARDS, service: boardService, params: params() }));
+	createListQuery(() => ({ name: BOARDS, service: boardService, params: { ...params(), project: ui.projectId } }));
+
+export const createProjectsQuery = () =>
+	createQuery(() => ({
+		queryKey: queryKeys.projects,
+		queryFn: ({ signal }: { signal: AbortSignal }) => projectService.list(signal)
+	}));
+
+/** Super Admins: add a project to the dropdown and switch to it. */
+export function createAddProjectMutation(onDone?: () => void) {
+	const client = useQueryClient();
+	return createMutation(() => ({
+		mutationFn: (name: string) => projectService.create(name),
+		onSuccess: async (created) => {
+			await client.invalidateQueries({ queryKey: queryKeys.projects });
+			ui.projectId = created.id;
+			toast.success(`Project ${created.name} created`);
+			onDone?.();
+		},
+		onError: (e: Error) => toast.error(e.message)
+	}));
+}
 
 // Each options function reads its id once: queries sharing a key may run whichever observer's
 // queryFn was set last, so the closure must not look the id up again at fetch time.

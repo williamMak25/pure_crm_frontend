@@ -17,6 +17,10 @@ export interface FormField {
 	source?: 'businesses' | 'consultants';
 	/** The saved choice, kept listed even when it is no longer one of the loaded options. */
 	current?: { label: string; value: string };
+	/** Starting value in an "Add" form. */
+	default?: string;
+	/** Only shown (and validated, and sent) while this returns true for the form's values. */
+	showIf?: (values: Record<string, string>) => boolean;
 }
 
 const PAYMENT_METHODS = ['KBZ Pay', 'Wave Pay', 'AYA Pay', 'Cash', 'Bank Transfer'];
@@ -161,14 +165,16 @@ export const FORMS = {
 	/** HR forms: the employee and login account dropdowns are filled by the pages (`withOptions`). */
 	employee: [
 		{ name: 'name', label: 'Full Name', required: true, placeholder: 'Enter full name' },
-		{ name: 'employeeNo', label: 'Employee ID', placeholder: 'Blank = next number (EMP-001)' },
+		{ name: 'employeeNo', label: 'Employee ID', placeholder: 'Blank = random number, e.g. PEM-4821' },
 		{ name: 'email', label: 'Email', type: 'email', placeholder: 'name@example.com' },
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: '09 xxx xxx xxx' },
 		{ name: 'userId', label: 'Login Account', type: 'select', options: [], placeholder: 'None (or the member with this email)' },
 		{ name: 'position', label: 'Position', placeholder: 'Enter position' },
 		{ name: 'joinDate', label: 'Join Date', type: 'date' },
 		{ name: 'salary', label: 'Basic Salary', type: 'number', placeholder: '0' },
-		status(['Active', 'On Leave', 'Inactive'])
+		status(['Active', 'On Leave', 'Inactive']),
+		// Shown with "+ Create new login" (userId "new"). Blank = Staff; other roles need User Management rights.
+		{ name: 'loginRoleId', label: 'Login Role', type: 'select', options: [], placeholder: 'Staff', showIf: (v) => v.userId === 'new' }
 	],
 	attendance: [
 		{ name: 'employeeId', label: 'Employee', type: 'select', required: true, options: [] },

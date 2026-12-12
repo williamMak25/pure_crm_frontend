@@ -10,11 +10,7 @@
 	const HEADERS: Record<string, { title: string; description: string }> = {
 		'/settings/users': {
 			title: 'User Management',
-			description: 'Members of this company and their roles here.'
-		},
-		'/settings/company': {
-			title: 'Company Management',
-			description: 'Details and branches of the company selected at the top. Each company stands on its own.'
+			description: 'Members of PURE Education and their roles.'
 		},
 		'/settings/roles': {
 			title: 'Roles & Permissions',

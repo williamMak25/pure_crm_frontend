@@ -27,7 +27,7 @@ import type {
 import { http, request, type Query } from './http';
 import { createResourceService } from './resource.service';
 
-// HR & Payroll for the selected company (X-Company).
+// HR & Payroll (PURE Education).
 export const employeeService = {
 	...createResourceService<Employee>(ENDPOINTS.employees),
 	/** Everyone who isn't inactive, by name: the employee pickers. */
@@ -37,8 +37,8 @@ export const employeeService = {
 	/** Whether you see everyone, and your own employee record. */
 	viewer: (signal?: AbortSignal) => http.get<HrViewer>(ENDPOINTS.hrViewer, undefined, signal),
 	changeSalary: (id: ID, body: SalaryChangeInput) => http.post<SalaryChange>(ENDPOINTS.salary(id), body),
-	/** A Staff sign-in account from the employee's name, email and phone, linked as their Login Account. */
-	createLogin: (id: ID) => http.post<EmployeeLogin>(`${ENDPOINTS.employees}/${id}/login`, {})
+	/** A sign-in account from the employee's name, email and phone, linked as their Login Account. Role blank = Staff. */
+	createLogin: (id: ID, roleId?: ID) => http.post<EmployeeLogin>(`${ENDPOINTS.employees}/${id}/login`, roleId ? { roleId } : {})
 };
 export const salaryHistoryService = {
 	...createResourceService<SalaryChange>(ENDPOINTS.salaryHistory),
