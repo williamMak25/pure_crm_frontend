@@ -105,7 +105,7 @@
 						<div class="flex min-w-0 flex-col lg:w-52">
 							<span class="truncate text-sm font-medium text-neutral-800">{r.employee}</span>
 							<span class="truncate text-xs text-neutral-500">
-								{r.employeeNo}{r.department ? ` · ${r.department}` : ''}{r.onLeave ? ` · ${r.onLeave} (approved)` : ''}
+								{r.employeeNo}{r.onLeave ? ` · ${r.onLeave} (approved)` : ''}
 							</span>
 						</div>
 						<div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Attendance for {r.employee}">

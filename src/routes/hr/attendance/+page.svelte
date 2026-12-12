@@ -1,6 +1,7 @@
 <script lang="ts">
 	import AttendanceSheetDialog from '#lib/components/hr/AttendanceSheetDialog.svelte';
 	import FilterSelect from '#lib/components/hr/FilterSelect.svelte';
+	import HrScopeNote from '#lib/components/hr/HrScopeNote.svelte';
 	import RowActions from '#lib/components/hr/RowActions.svelte';
 	import { editPayload, initialValues } from '#lib/components/hr/form.ts';
 	import FormDrawer from '#lib/components/forms/FormDrawer.svelte';
@@ -21,7 +22,6 @@
 		{ key: 'date', label: 'Date', format: 'date', minWidth: 120 },
 		{ key: 'employeeNo', label: 'Employee ID' },
 		{ key: 'employee', label: 'Employee' },
-		{ key: 'department', label: 'Department' },
 		{ key: 'checkIn', label: 'Check In' },
 		{ key: 'checkOut', label: 'Check Out' },
 		{ key: 'hours', label: 'Hours' },
@@ -71,7 +71,7 @@
 		/>
 	{:else if col.key === 'hours'}
 		{hours(row.hours)}
-	{:else if col.key === 'checkIn' || col.key === 'checkOut' || col.key === 'department'}
+	{:else if col.key === 'checkIn' || col.key === 'checkOut'}
 		{row[col.key] ?? '—'}
 	{:else}
 		<CellValue {row} {col} />
@@ -104,7 +104,9 @@
 	fields={[]}
 	onadd={() => (sheetOpen = true)}
 	canAdd={canCreate}
-/>
+>
+	{#snippet intro()}<HrScopeNote />{/snippet}
+</ResourcePage>
 
 <AttendanceSheetDialog open={sheetOpen} onclose={() => (sheetOpen = false)} />
 

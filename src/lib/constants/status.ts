@@ -31,7 +31,12 @@ export const STATUS_TONE: Record<Status, Tone> = {
 	Qualified: 'amber',
 	Unqualified: 'neutral',
 	Won: 'green',
-	Lost: 'red'
+	Lost: 'red',
+	Exceeds: 'green',
+	Meets: 'blue',
+	Below: 'red',
+	Submitted: 'green',
+	'Not started': 'neutral'
 };
 
 export const TONE_CLASSES: Record<Tone, string> = {

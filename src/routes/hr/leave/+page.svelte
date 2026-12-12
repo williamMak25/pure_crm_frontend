@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FilterSelect from '#lib/components/hr/FilterSelect.svelte';
+	import HrScopeNote from '#lib/components/hr/HrScopeNote.svelte';
 	import LeaveDialog from '#lib/components/hr/LeaveDialog.svelte';
 	import LeaveTypesDialog from '#lib/components/hr/LeaveTypesDialog.svelte';
 	import RowActions from '#lib/components/hr/RowActions.svelte';
@@ -9,7 +10,8 @@
 	import Icon from '#lib/components/ui/icon/Icon.svelte';
 	import { MODULES } from '#lib/constants/modules.ts';
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
-	import { createHrMutation } from '#lib/queries/hr.ts';
+	import { createHrMutation, createHrViewerQuery, createLeaveBalanceQuery } from '#lib/queries/hr.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { leaveService } from '#lib/services/index.ts';
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import type { LeaveRequest } from '#lib/types/index.ts';
@@ -32,6 +34,12 @@
 	const canUpdate = $derived(can(me.data, 'hr', 'update'));
 	const canDelete = $derived(can(me.data, 'hr', 'delete'));
 	const canApprove = $derived(can(me.data, 'hr', 'approve'));
+
+	// Employees without HR access see their own requests, and their balance for this year.
+	const viewer = createHrViewerQuery(() => ui.companyId);
+	const ownEmployee = $derived(viewer.data && !viewer.data.manage ? (viewer.data.employee?.id ?? '') : '');
+	const year = new Date().getFullYear();
+	const balance = createLeaveBalanceQuery(() => ownEmployee, () => year);
 
 	let status = $state('');
 	const filters = $derived<Record<string, string>>(status ? { status } : {});
@@ -119,7 +127,24 @@
 	fields={[]}
 	onadd={() => ((editing = null), (formOpen = true))}
 	canAdd={canCreate}
-/>
+>
+	{#snippet intro()}
+		<HrScopeNote />
+		{#if ownEmployee && balance.data}
+			<dl class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Your leave balance in {year}">
+				{#each balance.data as b (b.leaveTypeId)}
+					<div class="flex flex-col gap-1 rounded-xl bg-white p-4">
+						<dt class="text-sm text-neutral-500">{b.leaveType}</dt>
+						<dd class="text-lg font-medium text-neutral-900 tabular-nums">
+							{b.remaining === null ? `${b.used} taken` : `${b.remaining} of ${b.allowance} left`}
+						</dd>
+						{#if b.pending}<dd class="text-xs text-neutral-500">{b.pending} day(s) pending</dd>{/if}
+					</div>
+				{/each}
+			</dl>
+		{/if}
+	{/snippet}
+</ResourcePage>
 
 {#key `${formOpen}-${editing?.id ?? ''}`}
 	<LeaveDialog open={formOpen} request={editing} onclose={() => ((formOpen = false), (editing = null))} />

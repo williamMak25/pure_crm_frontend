@@ -14,8 +14,10 @@
 		onedit?: () => void;
 		onsalary?: () => void;
 		ondelete?: () => void;
+		/** "Create a new login" for an employee without a Login Account. */
+		oncreatelogin?: () => void;
 	}
-	let { employee, onclose, onedit, onsalary, ondelete }: Props = $props();
+	let { employee, onclose, onedit, onsalary, ondelete, oncreatelogin }: Props = $props();
 
 	const history = createQuery(() => ({
 		queryKey: ['resource', 'salary-history', 'employee', employee?.id ?? ''] as const,
@@ -26,7 +28,7 @@
 		employee
 			? [
 					['Employee ID', employee.employeeNo],
-					['Department', employee.department],
+					['Login Account', employee.account],
 					['Position', employee.position],
 					['Join Date', formatDate(employee.joinDate)],
 					['Email', employee.email],
@@ -50,7 +52,12 @@
 				{#each details as [label, value] (label)}
 					<div class="flex flex-col gap-0.5">
 						<dt class="text-sm text-neutral-500">{label}</dt>
-						<dd class="text-sm text-neutral-800">{value || '—'}</dd>
+						<dd class="text-sm text-neutral-800">
+							{value || '—'}
+							{#if label === 'Login Account' && !value && oncreatelogin}
+								<button type="button" class="ml-2 text-sm text-brand-600 hover:underline" onclick={oncreatelogin}>Create a login</button>
+							{/if}
+						</dd>
 					</div>
 				{/each}
 			</dl>

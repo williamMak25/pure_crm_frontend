@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import type { UserWithPassword } from '#lib/types/index.ts';
 	import Button from '../ui/button/Button.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
 	import Modal from '../ui/modal/Modal.svelte';
 
-	// Shown once after "Add User" or "Reset password". There is no email service yet,
-	// so the admin passes the temporary password on themselves.
-	let { result, title, onclose }: { result: UserWithPassword | null; title: string; onclose: () => void } = $props();
+	// Shown once after "Add User", "Reset password" or an employee's "Create a new login". The admin passes
+	// the temporary password on themselves.
+	type Result = { user: { name: string; email: string }; temporaryPassword: string | null };
+	let { result, title, onclose }: { result: Result | null; title: string; onclose: () => void } = $props();
 
 	async function copy() {
 		if (!result?.temporaryPassword) return;

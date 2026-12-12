@@ -3,8 +3,17 @@ import type {
 	Attendance,
 	AttendanceMark,
 	AttendanceSheetRow,
-	Department,
 	Employee,
+	EmployeeAccount,
+	EmployeeLogin,
+	HrViewer,
+	KpiMetric,
+	KpiTargetInput,
+	PerformanceReview,
+	ReviewSummary,
+	Scorecard,
+	ScorecardSummary,
+	ScoreTrend,
 	ID,
 	LeaveBalance,
 	LeaveRequest,
@@ -15,7 +24,7 @@ import type {
 	SalaryChange,
 	SalaryChangeInput
 } from '#lib/types/index.ts';
-import { http, type Query } from './http';
+import { http, request, type Query } from './http';
 import { createResourceService } from './resource.service';
 
 // HR & Payroll for the selected company (X-Company).
@@ -23,9 +32,14 @@ export const employeeService = {
 	...createResourceService<Employee>(ENDPOINTS.employees),
 	/** Everyone who isn't inactive, by name: the employee pickers. */
 	options: (signal?: AbortSignal) => http.get<Employee[]>(ENDPOINTS.employeeOptions, undefined, signal),
-	changeSalary: (id: ID, body: SalaryChangeInput) => http.post<SalaryChange>(ENDPOINTS.salary(id), body)
+	/** Company members for "Login Account". */
+	accounts: (signal?: AbortSignal) => http.get<EmployeeAccount[]>(ENDPOINTS.employeeAccounts, undefined, signal),
+	/** Whether you see everyone, and your own employee record. */
+	viewer: (signal?: AbortSignal) => http.get<HrViewer>(ENDPOINTS.hrViewer, undefined, signal),
+	changeSalary: (id: ID, body: SalaryChangeInput) => http.post<SalaryChange>(ENDPOINTS.salary(id), body),
+	/** A Staff sign-in account from the employee's name, email and phone, linked as their Login Account. */
+	createLogin: (id: ID) => http.post<EmployeeLogin>(`${ENDPOINTS.employees}/${id}/login`, {})
 };
-export const departmentService = createResourceService<Department>(ENDPOINTS.departments);
 export const salaryHistoryService = {
 	...createResourceService<SalaryChange>(ENDPOINTS.salaryHistory),
 	/** Every entry matching the search, as an Excel file. */
@@ -54,4 +68,25 @@ export const payrollService = {
 	summary: (month: string, signal?: AbortSignal) => http.get<PayrollSummary>(ENDPOINTS.payrollSummary, { month }, signal),
 	/** Every line matching the filters (month, status, search), as an Excel file with totals. */
 	exportExcel: (query: Query) => http.download(ENDPOINTS.payrollExport, query, 'payroll.xlsx')
+};
+
+/** Monthly KPI targets (actuals counted by the API) and quarterly manager reviews. */
+const PERF = ENDPOINTS.performance;
+export const performanceService = {
+	metrics: (signal?: AbortSignal) => http.get<KpiMetric[]>(`${PERF}/metrics`, undefined, signal),
+	scorecards: (month: string, signal?: AbortSignal) => http.get<ScorecardSummary[]>(`${PERF}/scorecards`, { month }, signal),
+	scorecard: (employee: ID, month: string, signal?: AbortSignal) =>
+		http.get<Scorecard>(`${PERF}/scorecards/${employee}`, { month }, signal),
+	setTargets: (employee: ID, month: string, targets: KpiTargetInput[]) =>
+		request<Scorecard>('PUT', `${PERF}/targets/${employee}`, { query: { month }, body: { targets } }),
+	trend: (month: string, months = 6, signal?: AbortSignal) => http.get<ScoreTrend>(`${PERF}/trend`, { month, months }, signal),
+	copyTargets: (fromMonth: string, toMonth: string) =>
+		http.post<{ employees: number; skipped: number }>(`${PERF}/targets/copy`, { fromMonth, toMonth }),
+	reviews: (quarter: string, signal?: AbortSignal) => http.get<ReviewSummary[]>(`${PERF}/reviews`, { quarter }, signal),
+	review: (employee: ID, quarter: string, signal?: AbortSignal) =>
+		http.get<PerformanceReview>(`${PERF}/reviews/${employee}`, { quarter }, signal),
+	saveReview: (employee: ID, quarter: string, body: { ratings: Record<string, number>; comments: string | null }) =>
+		request<PerformanceReview>('PUT', `${PERF}/reviews/${employee}`, { query: { quarter }, body }),
+	submitReview: (employee: ID, quarter: string) =>
+		request<PerformanceReview>('POST', `${PERF}/reviews/${employee}/submit`, { query: { quarter }, body: {} })
 };

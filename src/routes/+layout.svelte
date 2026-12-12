@@ -65,9 +65,10 @@
       </div>
     </div>
   {/if}
-  <!-- Bottom-right, clear of dialog headers. Open dialogs keep #toasts clickable (Modal's persistentElements). -->
+  <!-- Bottom-centre: clear of dialog headers and of the right-hand drawers' Save buttons. Open dialogs keep
+       #toasts clickable (Modal's persistentElements). -->
   <div id="toasts" class="contents">
-    <Toaster position="bottom-right" richColors closeButton />
+    <Toaster position="bottom-center" richColors closeButton />
   </div>
   <ConfirmDialog />
 </QueryClientProvider>

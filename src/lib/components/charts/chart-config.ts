@@ -12,6 +12,7 @@ import {
 	PointElement,
 	Tooltip,
 	type ChartOptions,
+	type Plugin,
 	type TooltipItem
 } from 'chart.js';
 import { formatMoney, formatNumber } from '#lib/utils/format.ts';
@@ -114,3 +115,35 @@ export const doughnutOptions: ChartOptions<'doughnut'> = {
 };
 
 export { Chart };
+
+/** A dashed reference line at `value` on the value axis ("Target 100%"), drawn under the data. */
+export function referenceLine<T extends 'bar' | 'line'>(value: number, label: string): Plugin<T> {
+	return {
+		id: 'referenceLine',
+		beforeDatasetsDraw(chart) {
+			const horizontal = (chart.options as { indexAxis?: string }).indexAxis === 'y';
+			const scale = horizontal ? chart.scales.x : chart.scales.y;
+			if (!scale) return;
+			const at = scale.getPixelForValue(value);
+			const { ctx, chartArea: area } = chart;
+			ctx.save();
+			ctx.strokeStyle = CHART_COLORS.tick;
+			ctx.lineWidth = 1;
+			ctx.setLineDash([4, 4]);
+			ctx.beginPath();
+			if (horizontal) (ctx.moveTo(at, area.top), ctx.lineTo(at, area.bottom));
+			else (ctx.moveTo(area.left, at), ctx.lineTo(area.right, at));
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.fillStyle = CHART_COLORS.tick;
+			ctx.font = `11px ${Chart.defaults.font.family}`;
+			ctx.textAlign = horizontal ? 'center' : 'right';
+			if (horizontal) ctx.fillText(label, at, area.top - 4);
+			else ctx.fillText(label, area.right, at - 4);
+			ctx.restore();
+		}
+	};
+}
+
+/** Categorical series colours in a fixed order (checked for colour-blind separation); never cycled. */
+export const SERIES_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];

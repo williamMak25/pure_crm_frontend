@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ExportButton from '#lib/components/hr/ExportButton.svelte';
+	import HrScopeNote from '#lib/components/hr/HrScopeNote.svelte';
 	import SalaryDialog from '#lib/components/hr/SalaryDialog.svelte';
 	import CellValue from '#lib/components/tables/CellValue.svelte';
 	import ResourcePage from '#lib/components/tables/ResourcePage.svelte';
@@ -14,7 +15,6 @@
 	// Read-only: an entry is written whenever an employee's basic salary is set (on joining) or changed.
 	const columns: Column<SalaryChange>[] = [
 		{ key: 'employee', label: 'Employee' },
-		{ key: 'department', label: 'Department' },
 		{ key: 'previousSalary', label: 'Previous Salary', format: 'money', minWidth: 140 },
 		{ key: 'newSalary', label: 'New Salary', format: 'money', minWidth: 140 },
 		{ key: 'effectiveDate', label: 'Effective Date', format: 'date', minWidth: 120 },
@@ -44,7 +44,7 @@
 			{@const diff = c.newSalary - c.previousSalary}
 			<span class="block text-xs {diff >= 0 ? 'text-green-600' : 'text-brand-600'}">{diff >= 0 ? '+' : '−'}{formatMoney(Math.abs(diff))}</span>
 		{/if}
-	{:else if col.key === 'department' || col.key === 'approvedBy'}
+	{:else if col.key === 'approvedBy'}
 		{c[col.key] ?? '—'}
 	{:else}
 		<CellValue row={c} {col} />
@@ -68,6 +68,8 @@
 	fields={[]}
 	onadd={() => (changing = true)}
 	canAdd={canApprove}
-/>
+>
+	{#snippet intro()}<HrScopeNote />{/snippet}
+</ResourcePage>
 
 <SalaryDialog open={changing} onclose={() => (changing = false)} />

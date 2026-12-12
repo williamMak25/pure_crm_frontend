@@ -35,6 +35,8 @@
 		canAdd?: boolean;
 		/** Pre-fill the table search, e.g. from `?q=` when coming from the navbar search. */
 		initialSearch?: string;
+		/** Shown above the table, e.g. a note on what the table includes. */
+		intro?: Snippet;
 		/** The table's search term whenever it changes. */
 		onsearch?: (term: string) => void;
 		/** Open the page's own form instead of the generic "Add New …" drawer. */
@@ -60,6 +62,7 @@
 		canAdd = true,
 		initialSearch = '',
 		onsearch,
+		intro,
 		onadd,
 		oncreated
 	}: Props = $props();
@@ -77,6 +80,7 @@
 		{#if canAdd}<Button size="lg" icon="plus" onclick={() => (onadd ? onadd() : (formOpen = true))}>{addLabel}</Button>{/if}
 	{/snippet}
 
+	{@render intro?.()}
 	<ResourceTable {name} {service} {columns} caption={addLabel.replace('Add ', '') + ' list'} {rowHref} {initialSearch} {onsearch}
 		onview={onview ?? ((r) => (viewing = r))}
 		{cell}

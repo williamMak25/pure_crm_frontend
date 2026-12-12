@@ -50,6 +50,8 @@ export const ENDPOINTS = {
 
 	employees: '/hr/employees',
 	employeeOptions: '/hr/employees/options',
+	employeeAccounts: '/hr/employees/accounts',
+	hrViewer: '/hr/employees/me',
 	salary: (employeeId: string) => `/hr/employees/${employeeId}/salary`,
 	attendance: '/hr/attendance',
 	attendanceSheet: '/hr/attendance/sheet',
@@ -64,7 +66,7 @@ export const ENDPOINTS = {
 	payrollExport: '/hr/payroll/export',
 	salaryHistoryExport: '/hr/salary-history/export',
 	salaryHistory: '/hr/salary-history',
-	departments: '/hr/departments',
+	performance: '/hr/performance',
 
 	roles: '/settings/roles',
 	company: '/settings/company',

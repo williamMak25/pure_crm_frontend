@@ -1,11 +1,11 @@
 import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
-import { attendanceService, departmentService, employeeService, leaveService, payrollService } from '#lib/services/index.ts';
-import type { Department, ID } from '#lib/types/index.ts';
+import { attendanceService, employeeService, leaveService, payrollService, performanceService } from '#lib/services/index.ts';
+import type { ID } from '#lib/types/index.ts';
 import { queryKeys } from './keys';
 
 /** Every HR list (tables use resource keys) and HR lookup, refreshed after any HR change. */
-const HR_RESOURCES = ['employees', 'departments', 'attendance', 'leave', 'payroll', 'salary-history'];
+const HR_RESOURCES = ['employees', 'attendance', 'leave', 'payroll', 'salary-history'];
 
 export function createHrMutation<TVars, TData>(
 	mutationFn: (vars: TVars) => Promise<TData>,
@@ -62,14 +62,21 @@ export const createPayrollSummaryQuery = (month: () => string) =>
 		enabled: !!month()
 	}));
 
-/** The company's departments (up to 100) for dropdowns. */
-export const createDepartmentOptionsQuery = (company: () => string) =>
+/** Whether the signed-in user sees every employee (HR) or only their own records. */
+export const createHrViewerQuery = (company: () => string) =>
 	createQuery(() => ({
-		queryKey: ['hr', 'department-options', company()] as const,
-		queryFn: ({ signal }: { signal: AbortSignal }) => departmentService.list({ pageSize: 100 }, signal),
+		queryKey: ['hr', 'viewer', company()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => employeeService.viewer(signal),
 		enabled: !!company(),
-		staleTime: 30_000,
-		select: (page: { items: Department[] }) => page.items
+		staleTime: 60_000
+	}));
+
+/** Company members for an employee's "Login Account". */
+export const createEmployeeAccountsQuery = (company: () => string, enabled: () => boolean) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'accounts', company()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => employeeService.accounts(signal),
+		enabled: !!company() && enabled()
 	}));
 
 /** Refresh every HR list and lookup, e.g. after the generic "Add …" drawer created a record. */
@@ -80,3 +87,46 @@ export function useHrRefresh() {
 		for (const name of HR_RESOURCES) client.invalidateQueries({ queryKey: queryKeys.resource.all(name) });
 	};
 }
+
+/** KPI metrics the system counts (fixed list). */
+export const createKpiMetricsQuery = () =>
+	createQuery(() => ({
+		queryKey: ['hr', 'kpi-metrics'] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => performanceService.metrics(signal),
+		staleTime: Infinity
+	}));
+
+export const createScorecardsQuery = (company: () => string, month: () => string) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'scorecards', company(), month()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => performanceService.scorecards(month(), signal),
+		enabled: !!company() && !!month()
+	}));
+
+export const createScorecardQuery = (employee: () => ID, month: () => string) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'scorecard', employee(), month()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => performanceService.scorecard(employee(), month(), signal),
+		enabled: !!employee() && !!month()
+	}));
+
+export const createReviewsQuery = (company: () => string, quarter: () => string) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'reviews', company(), quarter()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => performanceService.reviews(quarter(), signal),
+		enabled: !!company() && !!quarter()
+	}));
+
+export const createReviewQuery = (employee: () => ID, quarter: () => string) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'review', employee(), quarter()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => performanceService.review(employee(), quarter(), signal),
+		enabled: !!employee() && !!quarter()
+	}));
+
+export const createScoreTrendQuery = (company: () => string, month: () => string, enabled: () => boolean) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'score-trend', company(), month()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => performanceService.trend(month(), 6, signal),
+		enabled: !!company() && !!month() && enabled()
+	}));

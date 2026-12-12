@@ -23,7 +23,7 @@ const PAYMENT_METHODS = ['KBZ Pay', 'Wave Pay', 'AYA Pay', 'Cash', 'Bank Transfe
 const business = (): FormField => ({ name: 'business', label: 'Business', type: 'select', source: 'businesses', required: true });
 const status = (options: string[]): FormField => ({ name: 'status', label: 'Status', type: 'select', options });
 
-/** A copy of `fields` with runtime options for some selects, e.g. `{ departmentId: departments }`. */
+/** A copy of `fields` with runtime options for some selects, e.g. `{ employeeId: employees }`. */
 export const withOptions = (fields: FormField[], options: Record<string, FormField['options']>) =>
 	fields.map((f) => (f.name in options ? { ...f, options: options[f.name] } : f));
 
@@ -158,13 +158,13 @@ export const FORMS = {
 		status(['Pending', 'Completed', 'Rejected']),
 		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Optional note' }
 	],
-	/** HR forms: the employee, department and leave type dropdowns are filled by the pages (`withOptions`). */
+	/** HR forms: the employee and login account dropdowns are filled by the pages (`withOptions`). */
 	employee: [
 		{ name: 'name', label: 'Full Name', required: true, placeholder: 'Enter full name' },
 		{ name: 'employeeNo', label: 'Employee ID', placeholder: 'Blank = next number (EMP-001)' },
 		{ name: 'email', label: 'Email', type: 'email', placeholder: 'name@example.com' },
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: '09 xxx xxx xxx' },
-		{ name: 'departmentId', label: 'Department', type: 'select', options: [], placeholder: 'No department' },
+		{ name: 'userId', label: 'Login Account', type: 'select', options: [], placeholder: 'None (or the member with this email)' },
 		{ name: 'position', label: 'Position', placeholder: 'Enter position' },
 		{ name: 'joinDate', label: 'Join Date', type: 'date' },
 		{ name: 'salary', label: 'Basic Salary', type: 'number', placeholder: '0' },
@@ -192,11 +192,6 @@ export const FORMS = {
 		{ name: 'effectiveDate', label: 'Effective Date', type: 'date', required: true },
 		{ name: 'reason', label: 'Reason', type: 'select', required: true, options: ['Annual increment', 'Promotion', 'Adjustment', 'Probation passed'] },
 		{ name: 'notes', label: 'Notes', type: 'textarea', full: true, placeholder: 'Optional note' }
-	],
-	department: [
-		{ name: 'name', label: 'Department Name', required: true, placeholder: 'Enter department name' },
-		{ name: 'headId', label: 'Department Head', type: 'select', options: [], placeholder: 'No head' },
-		status(['Active', 'Inactive'])
 	],
 	user: [
 		{ name: 'name', label: 'Full Name', required: true, placeholder: 'Enter full name' },

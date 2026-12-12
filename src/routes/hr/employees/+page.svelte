@@ -1,6 +1,7 @@
 <script lang="ts">
 	import EmployeeDialog from '#lib/components/hr/EmployeeDialog.svelte';
 	import FilterSelect from '#lib/components/hr/FilterSelect.svelte';
+	import HrScopeNote from '#lib/components/hr/HrScopeNote.svelte';
 	import RowActions from '#lib/components/hr/RowActions.svelte';
 	import SalaryDialog from '#lib/components/hr/SalaryDialog.svelte';
 	import { editPayload, initialValues } from '#lib/components/hr/form.ts';
@@ -11,7 +12,9 @@
 	import { FORMS, withOptions } from '#lib/constants/forms.ts';
 	import { MODULES } from '#lib/constants/modules.ts';
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
-	import { createDepartmentOptionsQuery, createHrMutation, useHrRefresh } from '#lib/queries/hr.ts';
+	import { toast } from 'svelte-sonner';
+	import TempPasswordModal from '#lib/components/settings/TempPasswordModal.svelte';
+	import { createEmployeeAccountsQuery, createHrMutation } from '#lib/queries/hr.ts';
 	import { employeeService } from '#lib/services/index.ts';
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -21,7 +24,6 @@
 	const columns: Column<Employee>[] = [
 		{ key: 'employeeNo', label: 'Employee ID' },
 		{ key: 'name', label: 'Name' },
-		{ key: 'department', label: 'Department' },
 		{ key: 'position', label: 'Position' },
 		{ key: 'joinDate', label: 'Join Date', format: 'date', minWidth: 120 },
 		{ key: 'salary', label: 'Basic Salary', format: 'money', minWidth: 130 },
@@ -30,24 +32,85 @@
 	];
 
 	const me = createMeQuery();
-	const refresh = useHrRefresh();
 	const canCreate = $derived(can(me.data, 'hr', 'create'));
 	const canUpdate = $derived(can(me.data, 'hr', 'update'));
 	const canDelete = $derived(can(me.data, 'hr', 'delete'));
 	const canApprove = $derived(can(me.data, 'hr', 'approve'));
 
-	const departments = createDepartmentOptionsQuery(() => ui.companyId);
-	const departmentOptions = $derived((departments.data ?? []).map((d) => ({ label: d.name, value: d.id })));
-	const addFields = $derived(withOptions(FORMS.employee, { departmentId: departmentOptions }));
-	// The salary changes through "Change Salary", so it is recorded in Salary History.
-	const editFields = $derived(addFields.filter((f) => f.name !== 'salary'));
-
-	let department = $state('');
-	let status = $state('');
-	const filters = $derived({ ...(department && { department }), ...(status && { status }) });
-
 	let viewing = $state<Employee | null>(null);
 	let editing = $state<Employee | null>(null);
+
+	// "Login Account": a company member who then sees their own HR records, or a new Staff login made from the
+	// employee's name, email and phone. Accounts already linked to another employee aren't offered.
+	const NEW_LOGIN = 'new';
+	const accounts = createEmployeeAccountsQuery(
+		() => ui.companyId,
+		() => canCreate || canUpdate
+	);
+	const accountOptions = (own?: string, offerNew = true) => [
+		...(offerNew && canCreate ? [{ label: '+ Create new login', value: NEW_LOGIN }] : []),
+		...(accounts.data ?? []).filter((a) => !a.employeeId || a.employeeId === own).map((a) => ({ label: `${a.name} (${a.email})`, value: a.id }))
+	];
+	const addFields = $derived(withOptions(FORMS.employee, { userId: accountOptions() }));
+	// The salary changes through "Change Salary", so it is recorded in Salary History.
+	const editFields = $derived(
+		withOptions(FORMS.employee, { userId: accountOptions(editing?.id, !editing?.userId) })
+			.filter((f) => f.name !== 'salary')
+			.map((f) => (f.name === 'userId' ? { ...f, placeholder: 'No login account' } : f))
+	);
+
+	let adding = $state(false);
+	let password = $state<{ user: { name: string; email: string }; temporaryPassword: string | null } | null>(null);
+	const create = createHrMutation((body: Record<string, unknown>) => employeeService.create(body as Partial<Employee>), {
+		success: (e) => `${e.name} added`
+	});
+	const login = createHrMutation((id: string) => employeeService.createLogin(id), {
+		onDone: (r) => {
+			if (r.temporaryPassword) password = { user: { name: r.name, email: r.email }, temporaryPassword: r.temporaryPassword };
+			else toast.success(`${r.employee.name} is linked to the existing account ${r.email}`);
+		}
+	});
+
+	/** Split "Create a new login" off a form payload; it needs the employee's email. */
+	function takeNewLogin(body: Record<string, unknown>, email: unknown) {
+		if (body.userId !== NEW_LOGIN) return false;
+		delete body.userId;
+		if (!email) {
+			toast.error('Add the employee\'s email to create their login: it is their sign-in name.');
+			throw new Error('email required');
+		}
+		return true;
+	}
+	/** The employee is saved either way; a failed login can be created again from their View. */
+	async function createLogin(employee: Employee) {
+		try {
+			await login.mutateAsync(employee.id);
+		} catch {
+			/* the mutation toasts the error */
+		}
+	}
+	function loginFromView() {
+		const employee = viewing!;
+		viewing = null;
+		createLogin(employee);
+	}
+	async function submitAdd(payload: Record<string, string | number>) {
+		const body: Record<string, unknown> = { ...payload };
+		const wantsLogin = takeNewLogin(body, body.email);
+		const employee = await create.mutateAsync(body);
+		adding = false;
+		if (wantsLogin) await createLogin(employee);
+	}
+	async function submitEdit(payload: Record<string, string | number>) {
+		const body: Record<string, unknown> = editPayload(editFields, editInitial, payload);
+		const wantsLogin = takeNewLogin(body, payload.email);
+		const employee = await update.mutateAsync({ id: editing!.id, body });
+		if (wantsLogin) await createLogin(employee);
+	}
+
+	let status = $state('');
+	const filters = $derived<Record<string, string>>(status ? { status } : {});
+
 	let salaryFor = $state<Employee | null>(null);
 	const editInitial = $derived(editing ? initialValues(editFields, editing) : {});
 
@@ -84,7 +147,6 @@
 {/snippet}
 
 {#snippet filterControls()}
-	<FilterSelect bind:value={department} label="Department" placeholder="All departments" options={departmentOptions} />
 	<FilterSelect bind:value={status} label="Status" placeholder="All statuses" options={['Active', 'On Leave', 'Inactive']} />
 {/snippet}
 
@@ -101,8 +163,10 @@
 	formTitle="Add New Employee"
 	fields={addFields}
 	canAdd={canCreate}
-	oncreated={refresh}
-/>
+	onadd={() => (adding = true)}
+>
+	{#snippet intro()}<HrScopeNote />{/snippet}
+</ResourcePage>
 
 <EmployeeDialog
 	employee={viewing}
@@ -110,6 +174,7 @@
 	onedit={canUpdate && viewing ? () => ((editing = viewing), (viewing = null)) : undefined}
 	onsalary={canApprove && viewing ? () => ((salaryFor = viewing), (viewing = null)) : undefined}
 	ondelete={canDelete && viewing ? () => confirmDelete(viewing!) : undefined}
+	oncreatelogin={canCreate && viewing && !viewing.userId ? loginFromView : undefined}
 />
 
 {#key editing?.id}
@@ -119,9 +184,15 @@
 		fields={editFields}
 		initial={editInitial}
 		pending={update.isPending}
-		onsubmit={(payload) => update.mutateAsync({ id: editing!.id, body: editPayload(editFields, editInitial, payload) })}
+		onsubmit={submitEdit}
 		onclose={() => (editing = null)}
 	/>
 {/key}
 
 <SalaryDialog open={!!salaryFor} employee={salaryFor} onclose={() => (salaryFor = null)} />
+
+{#key adding}
+	<FormDrawer open={adding} title="Add New Employee" fields={addFields} initial={{ status: 'Active' }} pending={create.isPending || login.isPending} onsubmit={submitAdd} onclose={() => (adding = false)} />
+{/key}
+
+<TempPasswordModal result={password} title="Login created" onclose={() => (password = null)} />

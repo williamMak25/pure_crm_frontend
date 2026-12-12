@@ -46,7 +46,12 @@ export type Status =
 	| 'Qualified'
 	| 'Unqualified'
 	| 'Won'
-	| 'Lost';
+	| 'Lost'
+	| 'Exceeds'
+	| 'Meets'
+	| 'Below'
+	| 'Submitted'
+	| 'Not started';
 
 export interface Business {
 	id: ID;
@@ -674,24 +679,16 @@ export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
 export type PayrollStatus = 'Pending' | 'Paid';
 export type PaymentMethod = 'Cash' | 'KBZ Pay' | 'AYA Pay' | 'Wave Pay' | 'Bank Transfer' | 'Card';
 
-export interface Department {
-	id: ID;
-	name: string;
-	headId: ID | null;
-	head: string | null;
-	/** Employees who aren't inactive. */
-	employees: number;
-	status: 'Active' | 'Inactive' | 'Pending';
-}
-
 export interface Employee {
 	id: ID;
 	employeeNo: string;
 	name: string;
 	email: string | null;
 	phone: string | null;
-	departmentId: ID | null;
-	department: string | null;
+	/** The sign-in account linked to this employee: they see their own HR records. */
+	userId: ID | null;
+	/** That account's email. */
+	account: string | null;
 	position: string | null;
 	joinDate: string | null;
 	/** Basic salary; changed through "Change Salary" so it is recorded in Salary History. */
@@ -705,7 +702,6 @@ export interface SalaryChange {
 	employeeId: ID;
 	employeeNo: string;
 	employee: string;
-	department: string | null;
 	/** Null for the starting salary. */
 	previousSalary: number | null;
 	newSalary: number;
@@ -714,6 +710,117 @@ export interface SalaryChange {
 	notes: string | null;
 	approvedBy: string | null;
 	createdAt: string;
+}
+
+/** A company member who can be an employee's "Login Account". */
+export interface EmployeeAccount {
+	id: ID;
+	name: string;
+	email: string;
+	/** The employee already linked to it. */
+	employeeId: ID | null;
+}
+
+/** After "Create a new login" for an employee: the temporary password is shown once. */
+export interface EmployeeLogin {
+	employee: Employee;
+	name: string;
+	email: string;
+	/** Null when an existing account with that email was linked (it keeps its password). */
+	temporaryPassword: string | null;
+	existingAccount: boolean;
+}
+
+/* ---------- HR performance: monthly KPIs, quarterly reviews ---------- */
+/** A KPI the system counts by itself. */
+export interface KpiMetric {
+	key: string;
+	label: string;
+	group: 'Sales' | 'Activities' | 'Projects' | 'Attendance';
+	unit: 'count' | 'money' | 'percent';
+	higherIsBetter: boolean;
+	/** Counted from the employee's Login Account (CRM and project work). */
+	needsAccount: boolean;
+	description: string;
+}
+
+export interface KpiTargetInput {
+	metric: string;
+	target: number;
+	/** Percent; an employee's weights for a month add up to 100. */
+	weight: number;
+}
+
+export interface KpiLine extends KpiTargetInput {
+	label: string;
+	unit: KpiMetric['unit'];
+	higherIsBetter: boolean;
+	/** Null when there was nothing to measure (or no Login Account for a CRM KPI). */
+	actual: number | null;
+	/** Percent of target, capped at 120. */
+	achievement: number | null;
+}
+
+export type PerformanceBand = 'Exceeds' | 'Meets' | 'Below';
+
+export interface EmployeeRef {
+	id: ID;
+	employeeNo: string;
+	name: string;
+	hasAccount: boolean;
+}
+
+export interface ScorecardSummary {
+	employee: EmployeeRef;
+	targets: number;
+	score: number | null;
+	band: PerformanceBand | null;
+}
+
+export interface Scorecard {
+	employee: EmployeeRef;
+	month: string;
+	lines: KpiLine[];
+	score: number | null;
+	band: PerformanceBand | null;
+}
+
+/** KPI scores over recent months: each employee's (with any score) and the team average. */
+export interface ScoreTrend {
+	months: string[];
+	team: (number | null)[];
+	employees: { employee: EmployeeRef; scores: (number | null)[] }[];
+}
+
+export interface ReviewSummary {
+	employee: EmployeeRef;
+	/** "2026-Q4" */
+	quarter: string;
+	status: 'Not started' | 'Draft' | 'Submitted';
+	kpiScore: number | null;
+	/** Average competency rating as a percent (5/5 = 100). */
+	managerRating: number | null;
+	finalScore: number | null;
+	band: PerformanceBand | null;
+}
+
+export interface PerformanceReview extends ReviewSummary {
+	competencies: string[];
+	/** Competency -> 1..5 */
+	ratings: Record<string, number>;
+	comments: string | null;
+	months: { month: string; score: number | null; band: PerformanceBand | null }[];
+	reviewer: string | null;
+	submittedAt: string | null;
+	/** Share of the KPI score in the final score (percent). */
+	kpiWeight: number;
+}
+
+/** What the signed-in user may see in HR. */
+export interface HrViewer {
+	/** HR "read" permission: every employee's records. Otherwise only `employee`'s. */
+	manage: boolean;
+	employee: Employee | null;
 }
 
 export interface SalaryChangeInput {
@@ -728,7 +835,6 @@ export interface Attendance {
 	employeeId: ID;
 	employeeNo: string;
 	employee: string;
-	department: string | null;
 	date: string;
 	/** "09:00" */
 	checkIn: string | null;
@@ -742,7 +848,6 @@ export interface AttendanceSheetRow {
 	employeeId: ID;
 	employeeNo: string;
 	employee: string;
-	department: string | null;
 	attendance: Attendance | null;
 	/** The approved leave type covering the day. */
 	onLeave: string | null;
@@ -769,7 +874,6 @@ export interface LeaveRequest {
 	employeeId: ID;
 	employeeNo: string;
 	employee: string;
-	department: string | null;
 	leaveTypeId: ID;
 	leaveType: string;
 	isPaid: boolean;
@@ -798,7 +902,6 @@ export interface PayrollRecord {
 	employeeId: ID;
 	employeeNo: string;
 	employee: string;
-	department: string | null;
 	/** "2026-12" */
 	month: string;
 	basic: number;

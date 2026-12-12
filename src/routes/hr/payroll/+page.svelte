@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ExportButton from '#lib/components/hr/ExportButton.svelte';
 	import FilterSelect from '#lib/components/hr/FilterSelect.svelte';
+	import HrScopeNote from '#lib/components/hr/HrScopeNote.svelte';
 	import PayDialog from '#lib/components/hr/PayDialog.svelte';
 	import RowActions from '#lib/components/hr/RowActions.svelte';
 	import { editPayload, initialValues, monthLabel, monthOf } from '#lib/components/hr/form.ts';
@@ -25,7 +26,6 @@
 	// leave and absences); HR adjusts allowances, overtime, bonus and deductions, then an approver marks them paid.
 	const columns: Column<PayrollRecord>[] = [
 		{ key: 'employee', label: 'Employee' },
-		{ key: 'department', label: 'Department' },
 		{ key: 'basic', label: 'Basic Salary', format: 'money', minWidth: 130 },
 		{ key: 'allowance', label: 'Allowances', format: 'money', minWidth: 120 },
 		{ key: 'overtime', label: 'Overtime', format: 'money', minWidth: 120 },
@@ -116,8 +116,6 @@
 		</RowActions>
 	{:else if col.key === 'employee'}
 		<span class="flex flex-col leading-tight"><span>{r.employee}</span><span class="text-xs text-neutral-500">{r.employeeNo}</span></span>
-	{:else if col.key === 'department'}
-		{r.department ?? '—'}
 	{:else if col.key === 'deduction'}
 		<span title={r.unpaidDays ? `Includes ${r.unpaidDays} unpaid day(s)` : undefined}>
 			{formatMoney(r.deduction)}{#if r.unpaidDays}<span class="block text-xs text-neutral-500">{r.unpaidDays} unpaid day(s)</span>{/if}
@@ -155,6 +153,8 @@
 	{#snippet action()}
 		{#if canCreate}<Button size="lg" icon="refresh" loading={run.isPending} disabled={!month} onclick={runPayroll}>Run Payroll</Button>{/if}
 	{/snippet}
+
+	<HrScopeNote />
 
 	{#if cards.length}
 		<dl class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Payroll for {monthLabel(month)}">
