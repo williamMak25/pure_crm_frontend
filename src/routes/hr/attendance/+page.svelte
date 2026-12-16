@@ -1,7 +1,11 @@
 <script lang="ts">
 	import AttendanceSheetDialog from '#lib/components/hr/AttendanceSheetDialog.svelte';
 	import FilterSelect from '#lib/components/hr/FilterSelect.svelte';
+	import AttendanceSettingsDialog from '#lib/components/hr/AttendanceSettingsDialog.svelte';
+	import CheckInCard from '#lib/components/hr/CheckInCard.svelte';
 	import HrScopeNote from '#lib/components/hr/HrScopeNote.svelte';
+	import StatusBadge from '#lib/components/ui/badge/StatusBadge.svelte';
+	import Icon from '#lib/components/ui/icon/Icon.svelte';
 	import RowActions from '#lib/components/hr/RowActions.svelte';
 	import { editPayload, initialValues } from '#lib/components/hr/form.ts';
 	import FormDrawer from '#lib/components/forms/FormDrawer.svelte';
@@ -33,10 +37,16 @@
 	const canCreate = $derived(can(me.data, 'hr', 'create'));
 	const canUpdate = $derived(can(me.data, 'hr', 'update'));
 	const canDelete = $derived(can(me.data, 'hr', 'delete'));
+	const canSettings = $derived(can(me.data, 'hr', 'approve'));
+	let settingsOpen = $state(false);
+	/** How a row was made, under its status: the employee checked in, or Absent was filled in automatically. */
+	const SOURCE: Record<string, string> = { Self: 'self check-in', Auto: 'auto: no check-in', Leave: 'approved leave' };
 
+	// A whole month, or one day (picking one clears the other).
+	let month = $state('');
 	let day = $state('');
 	let status = $state('');
-	const filters = $derived({ ...(day && { day }), ...(status && { status }) });
+	const filters = $derived({ ...(month && !day && { month }), ...(day && { day }), ...(status && { status }) });
 
 	let sheetOpen = $state(false);
 	let editing = $state<Attendance | null>(null);
@@ -69,6 +79,11 @@
 			ondelete={canDelete ? () => confirmDelete(row) : undefined}
 			busy={remove.isPending}
 		/>
+	{:else if col.key === 'status'}
+		<span class="inline-flex flex-col items-center gap-0.5">
+			<StatusBadge status={row.status} />
+			{#if SOURCE[row.source]}<span class="text-[11px] text-neutral-500">{SOURCE[row.source]}</span>{/if}
+		</span>
 	{:else if col.key === 'hours'}
 		{hours(row.hours)}
 	{:else if col.key === 'checkIn' || col.key === 'checkOut'}
@@ -80,14 +95,29 @@
 
 {#snippet filterControls()}
 	<input
+		type="month"
+		bind:value={month}
+		oninput={() => (day = '')}
+		aria-label="Month"
+		title="Show one month"
+		class="h-8 rounded-md border-0 bg-neutral-50 px-2.5 text-sm text-neutral-700 focus:ring-2 focus:ring-brand-50 {month && !day ? 'bg-brand-50 text-brand-600' : ''}"
+	/>
+	<input
 		type="date"
 		bind:value={day}
+		oninput={() => (month = '')}
 		aria-label="Day"
+		title="Show one day"
 		class="h-8 rounded-md border-0 bg-neutral-50 px-2.5 text-sm text-neutral-700 focus:ring-2 focus:ring-brand-50 {day ? 'bg-brand-50 text-brand-600' : ''}"
 	/>
 	<FilterSelect bind:value={status} label="Status" placeholder="All statuses" options={['Present', 'Late', 'Absent', 'On Leave']} />
-	{#if day || status}
-		<button type="button" class="h-8 rounded-md px-2 text-sm text-brand-600 hover:bg-brand-50" onclick={() => ((day = ''), (status = ''))}>Clear</button>
+	{#if canSettings}
+		<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-neutral-700 hover:bg-neutral-100" onclick={() => (settingsOpen = true)}>
+			<Icon name="settings" size={16} />Settings
+		</button>
+	{/if}
+	{#if month || day || status}
+		<button type="button" class="h-8 rounded-md px-2 text-sm text-brand-600 hover:bg-brand-50" onclick={() => ((month = ''), (day = ''), (status = ''))}>Clear</button>
 	{/if}
 {/snippet}
 
@@ -105,7 +135,7 @@
 	onadd={() => (sheetOpen = true)}
 	canAdd={canCreate}
 >
-	{#snippet intro()}<HrScopeNote />{/snippet}
+	{#snippet intro()}<CheckInCard /><HrScopeNote />{/snippet}
 </ResourcePage>
 
 <AttendanceSheetDialog open={sheetOpen} onclose={() => (sheetOpen = false)} />
@@ -121,3 +151,5 @@
 		onclose={() => (editing = null)}
 	/>
 {/key}
+
+<AttendanceSettingsDialog open={settingsOpen} onclose={() => (settingsOpen = false)} />

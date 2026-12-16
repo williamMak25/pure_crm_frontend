@@ -1,5 +1,6 @@
 import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import type {
+	CurrentUser,
 	AppUser,
 	AppUserDetail,
 	Company,
@@ -38,6 +39,10 @@ export const settingsService = {
 	resetPassword: (id: ID) => http.post<UserWithPassword>(`${ENDPOINTS.users}/${id}/reset-password`),
 	/** Take someone out of the selected company (their account and other companies stay). */
 	removeFromCompany: (id: ID) => http.delete<void>(`${ENDPOINTS.users}/${id}/membership`),
+	/** Super Admin: delete the account. Their records stay (as a former user). */
+	deleteUser: (id: ID) => http.delete<void>(`${ENDPOINTS.users}/${id}`),
+	/** My Profile: your own name and phone numbers. */
+	updateProfile: (body: { name?: string; phones?: string[] }) => http.patch<CurrentUser>(ENDPOINTS.me, body),
 	/** Super admins: a new company with the default roles and pipeline. */
 	createCompany: (name: string) => http.post<Company>(ENDPOINTS.companies, { name }),
 	deleteCompany: (id: ID) => http.delete<void>(`${ENDPOINTS.companies}/${id}`),

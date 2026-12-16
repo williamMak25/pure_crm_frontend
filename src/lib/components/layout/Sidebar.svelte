@@ -98,6 +98,7 @@
               expanded={settingsOpen}
               ontoggle={() => (settingsToggled = !settingsOpen)}
               onnavigate={closeMobile}
+              superAdmin={me.data?.isCompanySuperAdmin ?? false}
             />
           </li>
         {/each}

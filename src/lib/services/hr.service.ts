@@ -2,6 +2,8 @@ import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import type {
 	Attendance,
 	AttendanceMark,
+	AttendanceSettings,
+	MyAttendanceToday,
 	AttendanceSheetRow,
 	Employee,
 	EmployeeAccount,
@@ -48,7 +50,13 @@ export const salaryHistoryService = {
 export const attendanceService = {
 	...createResourceService<Attendance>(ENDPOINTS.attendance),
 	sheet: (day: string, signal?: AbortSignal) => http.get<AttendanceSheetRow[]>(ENDPOINTS.attendanceSheet, { day }, signal),
-	saveSheet: (date: string, entries: AttendanceMark[]) => http.post<Attendance[]>(ENDPOINTS.attendanceSheet, { date, entries })
+	saveSheet: (date: string, entries: AttendanceMark[]) => http.post<Attendance[]>(ENDPOINTS.attendanceSheet, { date, entries }),
+	/** Your Check In / Check Out card. */
+	today: (signal?: AbortSignal) => http.get<MyAttendanceToday>(`${ENDPOINTS.attendance}/today`, undefined, signal),
+	checkIn: () => http.post<MyAttendanceToday>(`${ENDPOINTS.attendance}/check-in`, {}),
+	checkOut: () => http.post<MyAttendanceToday>(`${ENDPOINTS.attendance}/check-out`, {}),
+	settings: (signal?: AbortSignal) => http.get<AttendanceSettings>(`${ENDPOINTS.attendance}/settings`, undefined, signal),
+	saveSettings: (body: AttendanceSettings) => http.put<AttendanceSettings>(`${ENDPOINTS.attendance}/settings`, body)
 };
 export const leaveService = {
 	...createResourceService<LeaveRequest>(ENDPOINTS.leaves),
@@ -66,6 +74,10 @@ export const payrollService = {
 	pay: (ids: ID[], paymentDate: string, paymentMethod: PaymentMethod) =>
 		http.post<PayrollRecord[]>(ENDPOINTS.payrollPay, { ids, paymentDate, paymentMethod }),
 	summary: (month: string, signal?: AbortSignal) => http.get<PayrollSummary>(ENDPOINTS.payrollSummary, { month }, signal),
+	/** Undo "Run Payroll": the month's Pending lines go; paid ones stay. */
+	deleteRun: (month: string) => request<{ deleted: number; paid: number }>('DELETE', ENDPOINTS.payrollRun, { query: { month } }),
+	/** Back to Pending (e.g. marked paid by mistake). */
+	undoPayment: (id: ID) => http.post<PayrollRecord>(`${ENDPOINTS.payroll}/${id}/unpay`, {}),
 	/** Every line matching the filters (month, status, search), as an Excel file with totals. */
 	exportExcel: (query: Query) => http.download(ENDPOINTS.payrollExport, query, 'payroll.xlsx')
 };

@@ -96,6 +96,8 @@
 			<p class="py-6 text-center text-sm text-brand-600">Could not load the day. <button type="button" class="underline" onclick={() => sheet.refetch()}>Try again</button></p>
 		{:else if !rows.length}
 			<p class="py-6 text-center text-sm text-neutral-500">No active employees had joined by this day. Add employees first.</p>
+		{:else if loadedFor !== day}
+			<p class="py-6 text-center text-sm text-neutral-500">Loading employees…</p>
 		{:else}
 			<ul class="flex flex-col divide-y divide-neutral-100 rounded-lg border border-neutral-200">
 				{#each rows as r (r.employeeId)}
@@ -127,12 +129,12 @@
 						<div class="flex items-center gap-2 lg:ml-auto">
 							<label class="flex items-center gap-1 text-xs text-neutral-500">
 								In
+								<!-- Bound straight to the row's mark: rebuilding the mark on every keystroke cleared a half-typed time. -->
 								<input
 									type="time"
 									disabled={!working}
-									value={m.checkIn}
-									oninput={(e) => (marks[r.employeeId] = { ...m, checkIn: e.currentTarget.value })}
-									class="h-8 w-28 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 disabled:bg-neutral-50 disabled:text-neutral-300"
+									bind:value={marks[r.employeeId].checkIn}
+									class="h-8 w-36 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 tabular-nums disabled:bg-neutral-50 disabled:text-neutral-300"
 								/>
 							</label>
 							<label class="flex items-center gap-1 text-xs text-neutral-500">
@@ -140,10 +142,9 @@
 								<input
 									type="time"
 									disabled={!working}
-									value={m.checkOut}
+									bind:value={marks[r.employeeId].checkOut}
 									aria-invalid={!!timeError(m)}
-									oninput={(e) => (marks[r.employeeId] = { ...m, checkOut: e.currentTarget.value })}
-									class="h-8 w-28 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 disabled:bg-neutral-50 disabled:text-neutral-300 aria-invalid:border-brand-500"
+									class="h-8 w-36 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 tabular-nums disabled:bg-neutral-50 disabled:text-neutral-300 aria-invalid:border-brand-500"
 								/>
 							</label>
 						</div>

@@ -130,3 +130,19 @@ export const createScoreTrendQuery = (company: () => string, month: () => string
 		queryFn: ({ signal }: { signal: AbortSignal }) => performanceService.trend(month(), 6, signal),
 		enabled: !!company() && !!month() && enabled()
 	}));
+
+/** Your Check In / Check Out card (refreshed every minute so the clock and status stay current). */
+export const createMyAttendanceQuery = (company: () => string) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'my-attendance', company()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => attendanceService.today(signal),
+		enabled: !!company(),
+		refetchInterval: 60_000
+	}));
+
+export const createAttendanceSettingsQuery = (company: () => string, enabled: () => boolean) =>
+	createQuery(() => ({
+		queryKey: ['hr', 'attendance-settings', company()] as const,
+		queryFn: ({ signal }: { signal: AbortSignal }) => attendanceService.settings(signal),
+		enabled: !!company() && enabled()
+	}));

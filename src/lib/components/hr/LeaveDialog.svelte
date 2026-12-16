@@ -16,12 +16,14 @@
 		open: boolean;
 		/** A pending request to edit; null for a new one. */
 		request?: LeaveRequest | null;
+		/** An employee requesting their own leave: they're already chosen, and the request goes to the approvers. */
+		self?: { id: string; name: string; employeeNo: string } | null;
 		onclose: () => void;
 	}
-	let { open, request = null, onclose }: Props = $props();
+	let { open, request = null, self = null, onclose }: Props = $props();
 
 	const blank = () => ({
-		employeeId: request?.employeeId ?? '',
+		employeeId: request?.employeeId ?? self?.id ?? '',
 		leaveTypeId: request?.leaveTypeId ?? '',
 		startDate: request?.startDate ?? todayIso(),
 		endDate: request?.endDate ?? todayIso(),
@@ -31,7 +33,7 @@
 	let form = $state(untrack(blank));
 	let touched = $state(false);
 
-	const employees = createEmployeeOptionsQuery(() => ui.companyId, () => open);
+	const employees = createEmployeeOptionsQuery(() => ui.companyId, () => open && !self);
 	const types = createLeaveTypesQuery(() => ui.companyId);
 	const year = $derived(Number(form.startDate.slice(0, 4)) || new Date().getFullYear());
 	const balance = createLeaveBalanceQuery(() => (open ? form.employeeId : ''), () => year);
@@ -54,7 +56,10 @@
 	const editing = untrack(() => request);
 	const save = createHrMutation(
 		(body: Record<string, unknown>) => (editing ? leaveService.update(editing.id, body) : leaveService.create(body as Partial<LeaveRequest>)),
-		{ success: editing ? 'Leave request saved' : 'Leave request added', onDone: () => close() }
+		{
+			success: editing ? 'Leave request saved' : untrack(() => self) ? 'Leave request sent for approval' : 'Leave request added',
+			onDone: () => close()
+		}
 	);
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -67,7 +72,7 @@
 			days,
 			reason: form.reason.trim() || null
 		};
-		save.mutate(request ? body : { ...body, employeeId: form.employeeId });
+		save.mutate(request || self ? body : { ...body, employeeId: form.employeeId });
 	}
 	function close() {
 		form = blank();
@@ -80,8 +85,14 @@
 			: `${b.remaining} of ${b.allowance} days left in ${year} (${b.used} taken${b.pending ? `, ${b.pending} pending` : ''})`;
 </script>
 
-<Modal {open} title={request ? 'Edit Leave Request' : 'New Leave Request'} width={564} onclose={close}>
+<Modal {open} title={request ? 'Edit Leave Request' : self ? 'Request Leave' : 'New Leave Request'} width={564} onclose={close}>
 	<form id="leave-form" novalidate onsubmit={submit} class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+		{#if self && !request}
+			<p class="flex flex-col gap-0.5 text-sm sm:col-span-2">
+				<span class="text-neutral-500">Employee</span>
+				<span class="font-medium text-neutral-800">{self.name} ({self.employeeNo})</span>
+			</p>
+		{:else}
 		<div class="sm:col-span-2">
 			<Select
 				bind:value={form.employeeId}
@@ -95,6 +106,7 @@
 				error={touched ? errors.employeeId : ''}
 			/>
 		</div>
+		{/if}
 		<div class="sm:col-span-2">
 			<Select
 				bind:value={form.leaveTypeId}
@@ -123,6 +135,6 @@
 	</form>
 	{#snippet footer()}
 		<Button variant="outline-brand" size="lg" fullWidth onclick={close} disabled={save.isPending}>Cancel</Button>
-		<Button type="submit" form="leave-form" size="lg" fullWidth loading={save.isPending}>{request ? 'Save' : 'Add Request'}</Button>
+		<Button type="submit" form="leave-form" size="lg" fullWidth loading={save.isPending}>{request ? 'Save' : self ? 'Submit Request' : 'Add Request'}</Button>
 	{/snippet}
 </Modal>

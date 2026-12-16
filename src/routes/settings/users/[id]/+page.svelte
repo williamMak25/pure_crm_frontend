@@ -15,7 +15,7 @@
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import {
 		createPermissionsQuery,
-		createRemoveFromCompanyMutation,
+		createDeleteUserMutation,
 		createResetPasswordMutation,
 		createUpdateUserMutation,
 		createRolesQuery,
@@ -40,7 +40,7 @@
 	const setStatus = createUpdateUserMutation(() => id, 'Account status updated');
 	let resetResult = $state<UserWithPassword | null>(null);
 	const resetPassword = createResetPasswordMutation((r) => (resetResult = r));
-	const removeMember = createRemoveFromCompanyMutation(() => goto('/settings/users'));
+	const deleteUser = createDeleteUserMutation(() => goto('/settings/users'));
 
 	let tab = $state<'access' | 'security'>('access');
 
@@ -168,19 +168,22 @@
 						onchange={(v) => setStatus.mutate({ status: v ? 'Active' : 'Inactive' })}
 					/>
 				</div>
-				{#if canEditSettings && !isMe}
+				{#if !isMe && !u.isSuperuser}
 					<div class="flex flex-col gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-						<p class="text-sm text-neutral-600">Take {u.name} out of PURE Education. They can no longer sign in to the app.</p>
+						<p class="text-sm text-neutral-600">Delete {u.name}'s account. Their records (leads, cards, payroll…) stay, shown as a former user.</p>
 						<Button
 							variant="outline-brand"
 							size="md"
-							icon="logout"
-							loading={removeMember.isPending}
+							icon="trash"
+							loading={deleteUser.isPending}
 							onclick={async () =>
-								(await confirmAction({ title: 'Remove user?', message: `${u.name} will lose access to PURE Education.`, confirmLabel: 'Remove' })) &&
-								removeMember.mutate(u.id)}
+								(await confirmAction({
+									title: 'Delete user?',
+									message: `${u.name}'s account is deleted and they can no longer sign in. This can't be undone.`,
+									confirmLabel: 'Delete user'
+								})) && deleteUser.mutate(u.id)}
 						>
-							Remove user
+							Delete user
 						</Button>
 					</div>
 				{/if}

@@ -1,3 +1,4 @@
+import type { PermissionAction } from '#lib/types/index.ts';
 import type { IconName } from './icons';
 
 export interface NavItem {
@@ -6,7 +7,7 @@ export interface NavItem {
 	icon: IconName;
 	/** Paths that should mark this item active. */
 	match: string;
-	children?: { label: string; href: string }[];
+	children?: { label: string; href: string; superAdminOnly?: boolean }[];
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -16,15 +17,17 @@ export const NAV_ITEMS: NavItem[] = [
 	{ label: 'Sales', href: '/sales/orders', icon: 'sales', match: '/sales' },
 	{ label: 'Invoices', href: '/invoices/customer-invoices', icon: 'invoices', match: '/invoices' },
 	{ label: 'Finance', href: '/finance/income-expense', icon: 'finance', match: '/finance' },
-	{ label: 'HR & Payroll', href: '/hr/employees', icon: 'hr', match: '/hr' },
+	{ label: 'HR & Payroll', href: '/hr', icon: 'hr', match: '/hr' },
 	{
 		label: 'Setting',
-		href: '/settings/users',
+		href: '/settings',
 		icon: 'settings',
 		match: '/settings',
+		// User Management and Roles & Permissions are for the Super Admin; everyone has My Profile.
 		children: [
-			{ label: 'User Management', href: '/settings/users' },
-			{ label: 'Roles & Permissions', href: '/settings/roles' }
+			{ label: 'User Management', href: '/settings/users', superAdminOnly: true },
+			{ label: 'Roles & Permissions', href: '/settings/roles', superAdminOnly: true },
+			{ label: 'My Profile', href: '/settings/profile' }
 		]
 	}
 ];
@@ -32,7 +35,12 @@ export const NAV_ITEMS: NavItem[] = [
 export interface ModuleTab {
 	label: string;
 	href: string;
+	/** Only for roles with this permission (others don't see the tab, and its page sends them elsewhere). */
+	requires?: { module: string; action: PermissionAction };
 }
+
+/** HR screens about everyone: for roles with HR access. Others see their own Attendance, Leave, Payroll and Salary History. */
+const HR_MANAGE = { module: 'hr', action: 'read' } as const;
 
 export const MODULE_TABS = {
 	crm: [
@@ -59,12 +67,13 @@ export const MODULE_TABS = {
 		{ label: 'Cash Flow', href: '/finance/cash-flow' }
 	],
 	hr: [
-		{ label: 'Employee', href: '/hr/employees' },
+		{ label: 'Employee', href: '/hr/employees', requires: HR_MANAGE },
+		// Everyone: employees check themselves in and see their own attendance.
 		{ label: 'Attendance', href: '/hr/attendance' },
 		{ label: 'Leave', href: '/hr/leave' },
 		{ label: 'Payroll', href: '/hr/payroll' },
 		{ label: 'Salary History', href: '/hr/salary-history' },
-		{ label: 'Performance', href: '/hr/performance' },
-		{ label: 'Reviews', href: '/hr/reviews' }
+		{ label: 'Performance', href: '/hr/performance', requires: HR_MANAGE },
+		{ label: 'Reviews', href: '/hr/reviews', requires: HR_MANAGE }
 	]
 } satisfies Record<string, ModuleTab[]>;

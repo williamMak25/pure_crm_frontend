@@ -11,7 +11,8 @@
 	import { FORMS } from '#lib/constants/forms.ts';
 	import { toast } from 'svelte-sonner';
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
-	import { createAddUserMutation, createRolesQuery } from '#lib/queries/modules.ts';
+	import { createAddUserMutation, createDeleteUserMutation, createRolesQuery } from '#lib/queries/modules.ts';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { settingsService } from '#lib/services/index.ts';
 	import type { AppUser, UserWithPassword } from '#lib/types/index.ts';
 	import { formatRelative } from '#lib/utils/format.ts';
@@ -28,6 +29,15 @@
 		else justCreated = r;
 	});
 	let inviteOpen = $state(false);
+	const deleteUser = createDeleteUserMutation();
+	async function confirmDelete(u: AppUser) {
+		const ok = await confirmAction({
+			title: 'Delete user?',
+			message: `${u.name}'s account is deleted and they can no longer sign in. Their records stay, shown as a former user. This can't be undone.`,
+			confirmLabel: 'Delete user'
+		});
+		if (ok) deleteUser.mutate(u.id);
+	}
 	// Role choices are this company's roles.
 	const userFields = $derived(
 		FORMS.user.map((f) => (f.name === 'role' ? { ...f, options: (roles.data ?? []).map((r) => r.name) } : f))
@@ -83,7 +93,21 @@
 				{:else if col.key === 'lastActive'}
 					{formatRelative(u.lastActive)}
 				{:else if col.format === 'view'}
-					<a href="/settings/users/{u.id}" class="inline-flex items-center gap-1.5 hover:text-brand-600"><Icon name="eye" />View</a>
+					<span class="inline-flex items-center gap-1">
+						<a href="/settings/users/{u.id}" class="inline-flex items-center gap-1.5 hover:text-brand-600"><Icon name="eye" />View</a>
+						{#if u.id !== me.data?.id}
+							<button
+								type="button"
+								class="grid size-8 place-items-center rounded text-neutral-700 hover:bg-neutral-100 hover:text-brand-600 disabled:opacity-40"
+								aria-label="Delete {u.name}"
+								title="Delete"
+								disabled={deleteUser.isPending}
+								onclick={() => confirmDelete(u)}
+							>
+								<Icon name="trash" size={18} />
+							</button>
+						{/if}
+					</span>
 				{:else}
 					{u[col.key]}
 				{/if}

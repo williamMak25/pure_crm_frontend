@@ -334,6 +334,22 @@ export function createSavePermissionsMutation(roleId: () => ID | undefined) {
 export const createCompanyQuery = () =>
 	createQuery(() => ({ queryKey: queryKeys.settings.company, queryFn: settingsService.company, staleTime: STALE.reference }));
 
+export const createDeleteUserMutation = (onDone?: () => void) =>
+	createUserMutation((id: ID) => settingsService.deleteUser(id), 'User deleted', () => onDone?.());
+
+/** My Profile: name and phone numbers (refreshes the signed-in user). */
+export function createUpdateProfileMutation() {
+	const client = useQueryClient();
+	return createMutation(() => ({
+		mutationFn: settingsService.updateProfile,
+		onSuccess: (data) => {
+			client.setQueryData(queryKeys.app.me, data);
+			toast.success('Profile saved');
+		},
+		onError: (e: Error) => toast.error(e.message)
+	}));
+}
+
 export const createRemoveFromCompanyMutation = (onDone?: () => void) =>
 	createUserMutation((id: ID) => settingsService.removeFromCompany(id), 'Removed from this company', () => onDone?.());
 

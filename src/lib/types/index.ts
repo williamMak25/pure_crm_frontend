@@ -863,6 +863,34 @@ export interface Attendance {
 	hours: number | null;
 	status: AttendanceStatus;
 	notes: string | null;
+	/** HR (entered), Self (checked in), Auto (Absent: no check-in) or Leave (approved leave). */
+	source: 'HR' | 'Self' | 'Auto' | 'Leave';
+}
+
+/** Working hours for self check-in: Late after start + grace; Absent for working days with no check-in. */
+export interface AttendanceSettings {
+	/** "09:00" */
+	workStart: string;
+	graceMinutes: number;
+	/** ISO weekdays: 1 = Monday … 7 = Sunday. */
+	workDays: number[];
+	selfCheckIn: boolean;
+	autoAbsent: boolean;
+}
+
+/** The signed-in employee's Check In / Check Out card. */
+export interface MyAttendanceToday {
+	date: string;
+	/** Company time, "09:04". */
+	now: string;
+	/** Null when the account isn't any employee's Login Account. */
+	employee: Employee | null;
+	attendance: Attendance | null;
+	onLeave: string | null;
+	workDay: boolean;
+	/** Checking in after this is Late. */
+	lateAfter: string;
+	settings: AttendanceSettings;
 }
 
 export interface AttendanceSheetRow {

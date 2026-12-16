@@ -38,6 +38,8 @@
 	// Employees without HR access see their own requests, and their balance for this year.
 	const viewer = createHrViewerQuery(() => ui.companyId);
 	const ownEmployee = $derived(viewer.data && !viewer.data.manage ? (viewer.data.employee?.id ?? '') : '');
+	// They request their own leave (without choosing an employee); HR enters leave for anyone.
+	const self = $derived(!canCreate && viewer.data?.employee ? viewer.data.employee : null);
 	const year = new Date().getFullYear();
 	const balance = createLeaveBalanceQuery(() => ownEmployee, () => year);
 
@@ -52,7 +54,7 @@
 		({ id, decision }: { id: string; decision: 'approve' | 'reject' }) => leaveService.decide(id, decision),
 		{ success: (r) => `${r.employee}'s ${r.leaveType} ${r.status.toLowerCase()}` }
 	);
-	const remove = createHrMutation((id: string) => leaveService.remove(id), { success: 'Leave request deleted' });
+	const remove = createHrMutation((id: string) => leaveService.remove(id), { success: 'Leave request removed' });
 
 	async function approve(r: LeaveRequest) {
 		const ok = await confirmAction({
@@ -68,8 +70,13 @@
 			decide.mutate({ id: r.id, decision: 'reject' });
 	}
 	async function confirmDelete(r: LeaveRequest) {
-		if (await confirmAction({ title: 'Delete leave request?', message: `${r.employee}'s ${r.leaveType} request will be deleted.`, confirmLabel: 'Delete' }))
-			remove.mutate(r.id);
+		const own = !canDelete;
+		const ok = await confirmAction({
+			title: own ? 'Cancel leave request?' : 'Delete leave request?',
+			message: own ? `Your ${r.leaveType} request is withdrawn.` : `${r.employee}'s ${r.leaveType} request will be deleted.`,
+			confirmLabel: own ? 'Cancel request' : 'Delete'
+		});
+		if (ok) remove.mutate(r.id);
 	}
 	const decisionButton = 'inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm disabled:opacity-40';
 </script>
@@ -82,7 +89,7 @@
 		<RowActions
 			label="{r.employee}'s {r.leaveType}"
 			onedit={pending && canUpdate ? () => ((editing = r), (formOpen = true)) : undefined}
-			ondelete={r.status !== 'Approved' && canDelete ? () => confirmDelete(r) : undefined}
+			ondelete={(r.status !== 'Approved' && canDelete) || (pending && !!self && r.employeeId === self.id) ? () => confirmDelete(r) : undefined}
 			busy={remove.isPending}
 		>
 			{#if pending && canApprove}
@@ -122,11 +129,11 @@
 	{cell}
 	{filters}
 	{filterControls}
-	addLabel="Add Leave Request"
+	addLabel={self ? 'Request Leave' : 'Add Leave Request'}
 	formTitle="New Leave Request"
 	fields={[]}
 	onadd={() => ((editing = null), (formOpen = true))}
-	canAdd={canCreate}
+	canAdd={canCreate || !!self}
 >
 	{#snippet intro()}
 		<HrScopeNote />
@@ -147,6 +154,6 @@
 </ResourcePage>
 
 {#key `${formOpen}-${editing?.id ?? ''}`}
-	<LeaveDialog open={formOpen} request={editing} onclose={() => ((formOpen = false), (editing = null))} />
+	<LeaveDialog open={formOpen} request={editing} {self} onclose={() => ((formOpen = false), (editing = null))} />
 {/key}
 <LeaveTypesDialog open={typesOpen} editable={canApprove} onclose={() => (typesOpen = false)} />

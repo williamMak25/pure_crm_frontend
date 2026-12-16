@@ -12,9 +12,12 @@
 		currentPath: string;
 		ontoggle?: () => void;
 		onnavigate?: () => void;
+		/** Show Super Admin-only sub-items. */
+		superAdmin?: boolean;
 	}
 
-	let { item, active, collapsed = false, expanded = false, currentPath, ontoggle, onnavigate }: Props = $props();
+	let { item, active, collapsed = false, expanded = false, currentPath, ontoggle, onnavigate, superAdmin = false }: Props = $props();
+	const children = $derived((item.children ?? []).filter((c) => superAdmin || !c.superAdminOnly));
 
 	const base = 'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors';
 	const state = $derived(active ? 'bg-brand-50 font-medium text-brand-600' : 'text-neutral-800 hover:bg-neutral-50');
@@ -28,7 +31,7 @@
 		</button>
 		{#if expanded}
 			<ul class="mt-1 ml-[22px] flex flex-col gap-1 border-l border-neutral-200 pl-3">
-				{#each item.children as child (child.href)}
+				{#each children as child (child.href)}
 					<li>
 						<a
 							href={child.href}

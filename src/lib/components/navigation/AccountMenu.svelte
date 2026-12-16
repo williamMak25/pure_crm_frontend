@@ -5,6 +5,7 @@
 	import Dropdown from '../ui/dropdown/Dropdown.svelte';
 	import Avatar from '../ui/avatar/Avatar.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
+	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import type { UserSummary } from '#lib/types/index.ts';
 
 	// Figma "Student Acc Popup" — opened from the sidebar account row. The app's only sign-out.
@@ -14,11 +15,13 @@
 	}
 	let { user, collapsed = false }: Props = $props();
 
-	const items = [
+	// Settings (User Management, Roles & Permissions) is for the Super Admin; everyone has My Profile.
+	const me = createMeQuery();
+	const items = $derived([
 		{ value: 'profile', label: 'My Profile', icon: 'user' as const },
-		{ value: 'settings', label: 'Settings', icon: 'settings' as const },
+		...(me.data?.isCompanySuperAdmin ? [{ value: 'settings', label: 'Settings', icon: 'settings' as const }] : []),
 		{ value: 'logout', label: 'Log out', icon: 'logout' as const, danger: true }
-	];
+	]);
 
 	let signingOut = false;
 	async function signOut() {
@@ -35,8 +38,8 @@
 	}
 
 	function onselect(v: string) {
-		if (v === 'profile') goto(user ? `/settings/users/${user.id}` : '/settings/users');
-		else if (v === 'settings') goto('/settings/roles');
+		if (v === 'profile') goto('/settings/profile');
+		else if (v === 'settings') goto('/settings/users');
 		else if (v === 'logout') signOut();
 	}
 </script>

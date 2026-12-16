@@ -19,7 +19,7 @@
 	import { payrollService } from '#lib/services/index.ts';
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import type { PayrollRecord } from '#lib/types/index.ts';
-	import { formatMoney } from '#lib/utils/format.ts';
+	import { formatDate, formatMoney } from '#lib/utils/format.ts';
 	import { can } from '#lib/utils/permissions.ts';
 
 	// Payroll for one month: "Run Payroll" adds a Pending line per active employee (basic salary, minus unpaid
@@ -68,6 +68,33 @@
 		onDone: (page) => (paying = page.items)
 	});
 
+	const deleteRun = createHrMutation((m: string) => payrollService.deleteRun(m), {
+		success: (r) =>
+			`${r.deleted} pending line(s) deleted${r.paid ? `; ${r.paid} paid line(s) kept (undo their payment to delete them)` : ''}`
+	});
+	const undoPayment = createHrMutation((id: string) => payrollService.undoPayment(id), {
+		success: (r) => `${r.employee}'s payroll is Pending again`
+	});
+
+	async function confirmDeleteRun() {
+		const s = summary.data;
+		const ok = await confirmAction({
+			title: `Delete ${monthLabel(month)}'s payroll?`,
+			message: `The ${s?.pendingCount ?? 0} Pending line(s) of ${monthLabel(month)} are deleted, so you can run the month again.${s?.paidCount ? ` The ${s.paidCount} paid line(s) stay: undo their payment first to delete them too.` : ''}`,
+			confirmLabel: 'Delete payroll'
+		});
+		if (ok) deleteRun.mutate(month);
+	}
+	async function confirmUndo(r: PayrollRecord) {
+		const ok = await confirmAction({
+			title: 'Undo payment?',
+			message: `${r.employee}'s ${monthLabel(r.month)} payroll goes back to Pending (payment date and method are cleared), so it can be changed or deleted.`,
+			confirmLabel: 'Undo payment',
+			danger: false
+		});
+		if (ok) undoPayment.mutate(r.id);
+	}
+
 	async function runPayroll() {
 		const ok = await confirmAction({
 			title: `Run payroll for ${monthLabel(month)}?`,
@@ -79,8 +106,15 @@
 		if (ok) run.mutate(month);
 	}
 	async function confirmDelete(r: PayrollRecord) {
-		if (await confirmAction({ title: 'Remove payroll line?', message: `${r.employee}'s ${monthLabel(r.month)} line will be removed. Run the month again to add it back.`, confirmLabel: 'Remove' }))
-			remove.mutate(r.id);
+		const paid = r.status === 'Paid';
+		const ok = await confirmAction({
+			title: paid ? 'Delete a paid payroll line?' : 'Remove payroll line?',
+			message: paid
+				? `${r.employee}'s ${monthLabel(r.month)} pay of ${formatMoney(r.netPay)} was marked paid on ${formatDate(r.paymentDate)}. Deleting it removes that payment from the records for good. Run the month again to add a new Pending line.`
+				: `${r.employee}'s ${monthLabel(r.month)} line will be removed. Run the month again to add it back.`,
+			confirmLabel: paid ? 'Delete paid line' : 'Remove'
+		});
+		if (ok) remove.mutate(r.id);
 	}
 
 	const cards = $derived(
@@ -103,15 +137,26 @@
 		<RowActions
 			label="{r.employee}'s payroll"
 			onedit={pending && canUpdate ? () => (editing = r) : undefined}
-			ondelete={pending && canDelete ? () => confirmDelete(r) : undefined}
+			ondelete={canDelete ? () => confirmDelete(r) : undefined}
 			busy={remove.isPending}
 		>
 			{#if pending && canApprove}
 				<button type="button" class="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-green-600 hover:bg-green-50" onclick={() => (paying = [r])}>
 					<Icon name="banknote" size={16} />Pay
 				</button>
-			{:else if !pending && r.paymentMethod}
-				<span class="px-1 text-xs text-neutral-500">{r.paymentMethod}</span>
+			{:else if !pending}
+				{#if r.paymentMethod}<span class="px-1 text-xs text-neutral-500">{r.paymentMethod}</span>{/if}
+				{#if canApprove}
+					<button
+						type="button"
+						class="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-neutral-600 hover:bg-neutral-100 disabled:opacity-40"
+						title="Back to Pending, to change or delete it"
+						disabled={undoPayment.isPending}
+						onclick={() => confirmUndo(r)}
+					>
+						<Icon name="refresh" size={14} />Undo payment
+					</button>
+				{/if}
 			{/if}
 		</RowActions>
 	{:else if col.key === 'employee'}
@@ -145,6 +190,16 @@
 			onclick={() => loadPending.mutate(undefined)}
 		>
 			<Icon name="banknote" size={16} />Pay all pending ({summary.data.pendingCount})
+		</button>
+	{/if}
+	{#if canDelete && summary.data?.pendingCount}
+		<button
+			type="button"
+			class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-brand-600 hover:bg-brand-50 disabled:opacity-50"
+			disabled={deleteRun.isPending}
+			onclick={confirmDeleteRun}
+		>
+			<Icon name="trash" size={16} />Delete this month's payroll
 		</button>
 	{/if}
 {/snippet}

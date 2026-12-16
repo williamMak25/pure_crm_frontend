@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PageHeader from '#lib/components/layout/PageHeader.svelte';
+	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -15,12 +17,24 @@
 		'/settings/roles': {
 			title: 'Roles & Permissions',
 			description: 'Create user roles and control access to ERP modules and actions.'
+		},
+		'/settings/profile': {
+			title: 'My Profile',
+			description: 'Your account: your details and password.'
 		}
 	};
 	const header = $derived(HEADERS[page.url.pathname]);
+
+	// User Management and Roles & Permissions are for the Super Admin only; everyone else gets My Profile.
+	const me = createMeQuery();
+	const superAdminPage = $derived(/^\/settings\/(users|roles)(\/|$)/.test(page.url.pathname));
+	const allowed = $derived(!superAdminPage || !me.data || me.data.isCompanySuperAdmin);
+	$effect(() => {
+		if (!allowed) goto('/settings/profile', { replace: true });
+	});
 </script>
 
 <div class="flex flex-col gap-4">
 	{#if header}<PageHeader title={header.title} description={header.description} divider />{/if}
-	{@render children()}
+	{#if allowed}{@render children()}{/if}
 </div>
