@@ -59,6 +59,7 @@ export const queryKeys = {
 		leaveTypes: (company: string) => ['hr', 'leave-types', company] as const,
 		leaveBalance: (employee: ID, year: number) => ['hr', 'leave-balance', employee, year] as const,
 		attendanceSheet: (day: string) => ['hr', 'attendance-sheet', day] as const,
+		attendanceRegister: (month: string) => ['hr', 'attendance-register', month] as const,
 		payrollSummary: (month: string) => ['hr', 'payroll-summary', month] as const
 	},
 	settings: {

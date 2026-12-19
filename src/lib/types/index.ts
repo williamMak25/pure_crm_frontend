@@ -462,7 +462,6 @@ export interface SearchResults {
 
 /* ---------- Project & Board ---------- */
 export type BoardStatus = 'Completed' | 'Planning' | 'In Progress';
-export type Visibility = 'private' | 'workspace' | 'public';
 export type BoardAccess = 'Admin' | 'Member' | 'Viewer';
 
 /** Status and due date are worked out by the API from the board's cards. */
@@ -474,10 +473,9 @@ export interface Board {
 	status: BoardStatus;
 	taskCount: number;
 	dueDate: string | null;
-	visibility: Visibility;
 	/** Rename the board, add lists and cards. False for Viewers. */
 	canEdit: boolean;
-	/** Share, member access, visibility, delete. */
+	/** Share, member access, delete. */
 	canManage: boolean;
 }
 
@@ -900,6 +898,26 @@ export interface AttendanceSheetRow {
 	attendance: Attendance | null;
 	/** The approved leave type covering the day. */
 	onLeave: string | null;
+}
+
+/** The monthly register (muster roll): one row per employee, one column per day. */
+export interface AttendanceRegister {
+	month: string;
+	today: string;
+	days: { date: string; workDay: boolean }[];
+	rows: AttendanceRegisterRow[];
+}
+
+export interface AttendanceRegisterRow {
+	employeeId: ID;
+	employeeNo: string;
+	employee: string;
+	/** Lines up with the register's days; null = nothing recorded. */
+	days: (Attendance | null)[];
+	present: number;
+	late: number;
+	absent: number;
+	onLeave: number;
 }
 
 export interface AttendanceMark {

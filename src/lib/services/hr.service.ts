@@ -2,6 +2,7 @@ import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import type {
 	Attendance,
 	AttendanceMark,
+	AttendanceRegister,
 	AttendanceSettings,
 	MyAttendanceToday,
 	AttendanceSheetRow,
@@ -51,6 +52,8 @@ export const attendanceService = {
 	...createResourceService<Attendance>(ENDPOINTS.attendance),
 	sheet: (day: string, signal?: AbortSignal) => http.get<AttendanceSheetRow[]>(ENDPOINTS.attendanceSheet, { day }, signal),
 	saveSheet: (date: string, entries: AttendanceMark[]) => http.post<Attendance[]>(ENDPOINTS.attendanceSheet, { date, entries }),
+	/** A month at a glance: every employee × every day, with totals. */
+	register: (month: string, signal?: AbortSignal) => http.get<AttendanceRegister>(`${ENDPOINTS.attendance}/register`, { month }, signal),
 	/** Your Check In / Check Out card. */
 	today: (signal?: AbortSignal) => http.get<MyAttendanceToday>(`${ENDPOINTS.attendance}/today`, undefined, signal),
 	checkIn: () => http.post<MyAttendanceToday>(`${ENDPOINTS.attendance}/check-in`, {}),

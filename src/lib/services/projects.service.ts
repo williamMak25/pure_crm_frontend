@@ -13,8 +13,7 @@ import type {
 	TaskDetail,
 	TaskList,
 	TaskUpdate,
-	UserSummary,
-	Visibility
+	UserSummary
 } from '#lib/types/index.ts';
 import { http } from './http';
 import { createResourceService } from './resource.service';
@@ -26,9 +25,9 @@ export const projectService = {
 };
 
 export const boardService = {
-	...createResourceService<Board, { title: string; visibility: Visibility }>(ENDPOINTS.boards),
+	...createResourceService<Board, { title: string }>(ENDPOINTS.boards),
 	detail: (id: ID, signal?: AbortSignal) => http.get<BoardDetail>(`${ENDPOINTS.boards}/${id}`, undefined, signal),
-	updateBoard: (id: ID, body: { title?: string; visibility?: Visibility }) =>
+	updateBoard: (id: ID, body: { title?: string }) =>
 		http.patch<BoardDetail>(`${ENDPOINTS.boards}/${id}`, body),
 
 	addList: (boardId: ID, title: string) => http.post<TaskList>(`${ENDPOINTS.boards}/${boardId}/lists`, { title }),

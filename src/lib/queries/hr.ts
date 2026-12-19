@@ -1,4 +1,4 @@
-import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+import { createMutation, createQuery, keepPreviousData, useQueryClient } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
 import { attendanceService, employeeService, leaveService, payrollService, performanceService } from '#lib/services/index.ts';
 import type { ID } from '#lib/types/index.ts';
@@ -53,6 +53,14 @@ export const createAttendanceSheetQuery = (day: () => string, enabled: () => boo
 		queryKey: queryKeys.hr.attendanceSheet(day()),
 		queryFn: ({ signal }: { signal: AbortSignal }) => attendanceService.sheet(day(), signal),
 		enabled: !!day() && enabled()
+	}));
+
+export const createAttendanceRegisterQuery = (month: () => string) =>
+	createQuery(() => ({
+		queryKey: queryKeys.hr.attendanceRegister(month()),
+		queryFn: ({ signal }: { signal: AbortSignal }) => attendanceService.register(month(), signal),
+		enabled: !!month(),
+		placeholderData: keepPreviousData
 	}));
 
 export const createPayrollSummaryQuery = (month: () => string) =>

@@ -10,7 +10,6 @@
 	import ShareBoardModal from '#lib/components/projects/ShareBoardModal.svelte';
 	import TaskColumn from '#lib/components/projects/TaskColumn.svelte';
 	import TaskDetailModal, { type CardPanel } from '#lib/components/projects/TaskDetailModal.svelte';
-	import VisibilityMenu from '#lib/components/projects/VisibilityMenu.svelte';
 	import { activeFilterCount, emptyFilters, filterSections, matchesFilters } from '#lib/components/projects/board-filter.ts';
 	import Avatar from '#lib/components/ui/avatar/Avatar.svelte';
 	import Button from '#lib/components/ui/button/Button.svelte';
@@ -145,7 +144,6 @@
 			<Tooltip text="Archived cards">
 				<Button size="icon" icon="archive" aria-label="Archived cards" onclick={() => (archivedOpen = true)} />
 			</Tooltip>
-			<VisibilityMenu value={board.data?.visibility ?? 'workspace'} disabled={!canManage} onchange={(v) => m.setVisibility.mutate(v)} />
 			{#if canEdit}
 				<Button size="lg" icon="plus" onclick={() => (newListOpen = true)}>Add task list</Button>
 			{/if}

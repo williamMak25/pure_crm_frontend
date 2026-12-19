@@ -12,8 +12,10 @@
 	interface Props {
 		open: boolean;
 		onclose: () => void;
+		/** Open on this day (e.g. a day clicked in the register) instead of the last one picked. */
+		startDay?: string;
 	}
-	let { open, onclose }: Props = $props();
+	let { open, onclose, startDay }: Props = $props();
 
 	const STATUSES: { value: AttendanceStatus; short: string; tone: string }[] = [
 		{ value: 'Present', short: 'Present', tone: 'border-green-500 bg-green-50 text-green-600' },
@@ -24,6 +26,9 @@
 
 	type Mark = { status: AttendanceStatus | ''; checkIn: string; checkOut: string };
 	let day = $state(todayIso());
+	$effect(() => {
+		if (open && startDay) day = startDay;
+	});
 	let marks = $state<Record<string, Mark>>({});
 	let loadedFor = $state('');
 	const sheet = createAttendanceSheetQuery(() => day, () => open);

@@ -2,7 +2,7 @@ import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-qu
 import { toast } from 'svelte-sonner';
 import { boardService, projectService } from '#lib/services/index.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
-import type { BoardAccess, BoardDetail, ID, ListParams, TaskUpdate, Visibility } from '#lib/types/index.ts';
+import type { BoardAccess, BoardDetail, ID, ListParams, TaskUpdate } from '#lib/types/index.ts';
 import { queryKeys } from './keys';
 import { createListQuery } from './resource';
 
@@ -195,8 +195,7 @@ export function createBoardMutations(boardId: () => ID) {
 		addComment: mutation(({ taskId, body }: { taskId: ID; body: string }) => boardService.addComment(taskId, body)),
 		share: mutation(({ user, access }: { user: string; access: BoardAccess }) => boardService.share(boardId(), user, access), 'Added to the board'),
 		updateMember: mutation(({ memberId, access }: { memberId: ID; access: BoardAccess }) => boardService.updateMember(memberId, access), 'Access updated'),
-		removeMember: mutation((memberId: ID) => boardService.removeMember(memberId), 'Removed from the board'),
-		setVisibility: mutation((visibility: Visibility) => boardService.updateBoard(boardId(), { visibility }), 'Visibility updated')
+		removeMember: mutation((memberId: ID) => boardService.removeMember(memberId), 'Removed from the board')
 	};
 }
 
