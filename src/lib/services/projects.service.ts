@@ -2,10 +2,12 @@ import { ENDPOINTS } from '#lib/constants/endpoints.ts';
 import type {
 	ArchivedTask,
 	Board,
+	BoardColor,
 	BoardAccess,
 	BoardDetail,
 	BoardMember,
 	Business,
+	Checklist,
 	ChecklistItem,
 	ID,
 	Task,
@@ -25,11 +27,13 @@ export const projectService = {
 };
 
 export const boardService = {
-	...createResourceService<Board, { title: string }>(ENDPOINTS.boards),
+	...createResourceService<Board, { title: string; color?: BoardColor | null }>(ENDPOINTS.boards),
 	detail: (id: ID, signal?: AbortSignal) => http.get<BoardDetail>(`${ENDPOINTS.boards}/${id}`, undefined, signal),
-	updateBoard: (id: ID, body: { title?: string }) =>
+	updateBoard: (id: ID, body: { title?: string; color?: BoardColor | null }) =>
 		http.patch<BoardDetail>(`${ENDPOINTS.boards}/${id}`, body),
 
+	/** Swap a label for another on every card of the board; returns how many cards changed. */
+	changeLabel: (boardId: ID, label: string, to: string) => http.post<number>(`${ENDPOINTS.boards}/${boardId}/labels`, { label, to }),
 	addList: (boardId: ID, title: string) => http.post<TaskList>(`${ENDPOINTS.boards}/${boardId}/lists`, { title }),
 	renameList: (listId: ID, title: string) => http.patch<TaskList>(`${ENDPOINTS.taskLists}/${listId}`, { title }),
 	deleteList: (listId: ID) => http.delete<void>(`${ENDPOINTS.taskLists}/${listId}`),
@@ -49,8 +53,13 @@ export const boardService = {
 	/** For good, with its checklist, comments and attachments. */
 	deleteTask: (taskId: ID) => http.delete<void>(`${ENDPOINTS.tasks}/${taskId}`),
 
-	addChecklistItem: (taskId: ID, text: string) =>
-		http.post<ChecklistItem>(`${ENDPOINTS.tasks}/${taskId}/checklist`, { text }),
+	addChecklistItem: (taskId: ID, text: string, checklistId?: ID) =>
+		http.post<ChecklistItem>(`${ENDPOINTS.tasks}/${taskId}/checklist`, { text, checklistId }),
+	/** Another checklist on the card. */
+	addChecklist: (taskId: ID, title: string) => http.post<Checklist>(`${ENDPOINTS.tasks}/${taskId}/checklists`, { title }),
+	renameChecklist: (checklistId: ID, title: string) => http.patch<void>(`${ENDPOINTS.checklists}/${checklistId}`, { title }),
+	/** With its items. */
+	deleteChecklist: (checklistId: ID) => http.delete<void>(`${ENDPOINTS.checklists}/${checklistId}`),
 	updateChecklistItem: (itemId: ID, body: { text?: string; done?: boolean }) =>
 		http.patch<ChecklistItem>(`${ENDPOINTS.checklistItems}/${itemId}`, body),
 	deleteChecklistItem: (itemId: ID) => http.delete<void>(`${ENDPOINTS.checklistItems}/${itemId}`),

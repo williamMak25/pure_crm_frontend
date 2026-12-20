@@ -25,6 +25,7 @@
 	const columns: Column<Employee>[] = [
 		{ key: 'employeeNo', label: 'Employee ID' },
 		{ key: 'name', label: 'Name' },
+		{ key: 'email', label: 'Email' },
 		{ key: 'position', label: 'Position' },
 		{ key: 'joinDate', label: 'Join Date', format: 'date', minWidth: 120 },
 		{ key: 'salary', label: 'Basic Salary', format: 'money', minWidth: 130 },
@@ -42,7 +43,8 @@
 	let editing = $state<Employee | null>(null);
 
 	// "Login Account": a company member who then sees their own HR records, or a new Staff login made from the
-	// employee's name, email and phone. Accounts already linked to another employee aren't offered.
+	// employee's name, email and phone. Every account is listed with its email; ones already linked to another
+	// employee are shown greyed out with that employee's name.
 	const NEW_LOGIN = 'new';
 	const accounts = createEmployeeAccountsQuery(
 		() => ui.companyId,
@@ -50,7 +52,10 @@
 	);
 	const accountOptions = (own?: string, offerNew = true) => [
 		...(offerNew && canCreate ? [{ label: '+ Create new login', value: NEW_LOGIN }] : []),
-		...(accounts.data ?? []).filter((a) => !a.employeeId || a.employeeId === own).map((a) => ({ label: `${a.name} (${a.email})`, value: a.id }))
+		...(accounts.data ?? []).map((a) => {
+			const taken = !!a.employeeId && a.employeeId !== own;
+			return { label: `${a.name} (${a.email})${taken ? ` · linked to ${a.employee}` : ''}`, value: a.id, disabled: taken };
+		})
 	];
 	// "Login Role" for a new login: Staff unless someone who may add users (Setting · Create) picks another.
 	const canPickRole = $derived(!!me.data && (me.data.isSuperuser || can(me.data, 'settings', 'create')));

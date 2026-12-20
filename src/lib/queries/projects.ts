@@ -2,7 +2,7 @@ import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-qu
 import { toast } from 'svelte-sonner';
 import { boardService, projectService } from '#lib/services/index.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
-import type { BoardAccess, BoardDetail, ID, ListParams, TaskUpdate } from '#lib/types/index.ts';
+import type { BoardAccess, BoardColor, BoardDetail, ID, ListParams, TaskUpdate } from '#lib/types/index.ts';
 import { queryKeys } from './keys';
 import { createListQuery } from './resource';
 
@@ -114,6 +114,14 @@ export function createBoardActions() {
 			},
 			onError: (e: Error) => toast.error(e.message)
 		})),
+		recolor: createMutation(() => ({
+			mutationFn: ({ id, color }: { id: ID; color: BoardColor | null }) => boardService.updateBoard(id, { color }),
+			onSuccess: () => {
+				refresh();
+				toast.success('Board colour updated');
+			},
+			onError: (e: Error) => toast.error(e.message)
+		})),
 		remove: createMutation(() => ({
 			mutationFn: (id: ID) => boardService.remove(id),
 			onSuccess: (_d, id) => {
@@ -189,10 +197,16 @@ export function createBoardMutations(boardId: () => ID) {
 			},
 			onSettled: refresh
 		})),
-		addChecklistItem: mutation(({ taskId, text }: { taskId: ID; text: string }) => boardService.addChecklistItem(taskId, text)),
+		addChecklistItem: mutation(({ taskId, text, checklistId }: { taskId: ID; text: string; checklistId?: ID }) =>
+			boardService.addChecklistItem(taskId, text, checklistId)
+		),
+		addChecklist: mutation(({ taskId, title }: { taskId: ID; title: string }) => boardService.addChecklist(taskId, title)),
+		renameChecklist: mutation(({ checklistId, title }: { checklistId: ID; title: string }) => boardService.renameChecklist(checklistId, title)),
+		deleteChecklist: mutation((checklistId: ID) => boardService.deleteChecklist(checklistId), 'Checklist deleted'),
 		toggleChecklistItem: mutation(({ itemId, done }: { itemId: ID; done: boolean }) => boardService.updateChecklistItem(itemId, { done })),
 		deleteChecklistItem: mutation((itemId: ID) => boardService.deleteChecklistItem(itemId)),
 		addComment: mutation(({ taskId, body }: { taskId: ID; body: string }) => boardService.addComment(taskId, body)),
+		changeLabel: mutation(({ label, to }: { label: string; to: string }) => boardService.changeLabel(boardId(), label, to), 'Label updated'),
 		share: mutation(({ user, access }: { user: string; access: BoardAccess }) => boardService.share(boardId(), user, access), 'Added to the board'),
 		updateMember: mutation(({ memberId, access }: { memberId: ID; access: BoardAccess }) => boardService.updateMember(memberId, access), 'Access updated'),
 		removeMember: mutation((memberId: ID) => boardService.removeMember(memberId), 'Removed from the board')

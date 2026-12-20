@@ -11,6 +11,7 @@
 	import Modal from '../ui/modal/Modal.svelte';
 	import Skeleton from '../ui/skeleton/Skeleton.svelte';
 	import ErrorState from '../ui/state/ErrorState.svelte';
+	import ContactProfileDialog from './ContactProfileDialog.svelte';
 	import DealForm from './DealForm.svelte';
 	import DealTimeline from './DealTimeline.svelte';
 
@@ -52,6 +53,8 @@
 			/* the mutation shows the error toast */
 		}
 	}
+	/** The card's contact (shared with the Contact List): student details and parents. */
+	let contactOpen = $state(false);
 	const offBoard = $derived(deal.data?.status === 'Lost' || deal.data?.status === 'Unqualified');
 </script>
 
@@ -102,6 +105,12 @@
 							{/if}
 						</div>
 					{/if}
+					{#if deal.data.contactId}
+						<div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-50 px-3 py-2">
+							<span class="text-sm text-neutral-600">Student details, parents &amp; emergency contacts</span>
+							<Button size="sm" variant="outline" icon="contacts" onclick={() => (contactOpen = true)}>Contact details</Button>
+						</div>
+					{/if}
 					{#if !canEdit}
 						<p class="mb-4 flex items-center gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
 							<Icon name="eye" size={16} />View only: your role can't edit pipeline cards.
@@ -121,3 +130,7 @@
 		{/if}
 	</div>
 </Modal>
+
+{#if contactOpen && deal.data?.contactId}
+	<ContactProfileDialog contactId={deal.data.contactId} editable={canEdit} fromCard onclose={() => (contactOpen = false)} />
+{/if}

@@ -4,7 +4,8 @@
 	import Icon from '../icon/Icon.svelte';
 	import { cn } from '#lib/utils/cn.ts';
 
-	export type Option = { label: string; value: string };
+	/** `disabled`: listed but not pickable (e.g. a login account already linked to another employee). */
+	export type Option = { label: string; value: string; disabled?: boolean };
 
 	interface Props extends Omit<HTMLSelectAttributes, 'size'> {
 		value?: string;
@@ -51,7 +52,7 @@
 		>
 			{#if placeholder}<option value="" disabled={required}>{placeholder}</option>{/if}
 			{#each opts as o (o.value)}
-				<option value={o.value} class="text-neutral-800">{o.label}</option>
+				<option value={o.value} disabled={o.disabled} class="text-neutral-800 disabled:text-neutral-400">{o.label}</option>
 			{/each}
 		</select>
 		<Icon name="chevronDown" size={18} class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-neutral-600" />

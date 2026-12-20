@@ -239,6 +239,7 @@
 		{boardLabels}
 		mutations={m}
 		canDelete={canDeleteCards}
+		canShare={canManage}
 		initialPanel={openPanel}
 		onmoveboard={() => {
 			const task = board.data?.lists.flatMap((l) => l.tasks).find((t) => t.id === openTaskId);

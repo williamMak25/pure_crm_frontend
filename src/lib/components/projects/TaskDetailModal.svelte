@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { createTaskCommentsQuery, createTaskQuery, type BoardMutations } from '#lib/queries/projects.ts';
-	import type { BoardMember, TaskDetail, TaskList, TaskUpdate } from '#lib/types/index.ts';
+	import { createBoardCandidatesQuery, createTaskCommentsQuery, createTaskQuery, type BoardMutations } from '#lib/queries/projects.ts';
+	import type { BoardMember, TaskDetail, TaskList, TaskUpdate, UserSummary } from '#lib/types/index.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import { formatDate } from '#lib/utils/format.ts';
 	import Avatar from '../ui/avatar/Avatar.svelte';
@@ -14,7 +14,11 @@
 	import Skeleton from '../ui/skeleton/Skeleton.svelte';
 	import ErrorState from '../ui/state/ErrorState.svelte';
 	import FileAttachments from '../files/FileAttachments.svelte';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { confirmDeleteCard, DELETE_CARD } from './card-actions';
+	import Checkbox from '../ui/checkbox/Checkbox.svelte';
+	import ColorSwatches from './ColorSwatches.svelte';
+	import { makeLabel, parseLabel, type LabelColor } from './labels';
 
 	// Figma "Component 2": the open card. Title, list picker, cover / more / comments / close,
 	// then Add · Labels · Dates · Checklist · Members and the description.
@@ -28,16 +32,19 @@
 		mutations: BoardMutations;
 		/** Offer "Delete card" (Projects "delete" permission and edit access to the board). */
 		canDelete?: boolean;
+		/** Board admins can add teammates who aren't on the board yet from the Members panel (it shares the board). */
+		canShare?: boolean;
 		/** Opened from a card action ("Edit labels", "Edit dates"…). */
 		initialPanel?: CardPanel;
 		onmoveboard: () => void;
 		onclose: () => void;
 	}
-	let { taskId, lists, members, boardLabels, mutations, canDelete = false, initialPanel = null, onmoveboard, onclose }: Props = $props();
+	let { taskId, lists, members, boardLabels, mutations, canDelete = false, canShare = false, initialPanel = null, onmoveboard, onclose }: Props = $props();
 
 	const task = createTaskQuery(() => taskId);
-	let showComments = $state(false);
-	const comments = createTaskCommentsQuery(() => (taskId && showComments ? taskId : null));
+	// Comments always show under the card (they used to hide behind a toggle that reset on every open).
+	const comments = createTaskCommentsQuery(() => taskId);
+	let commentInput = $state<HTMLInputElement | null>(null);
 
 	let pickedPanel = $state<CardPanel | undefined>(undefined);
 	const panel = $derived(pickedPanel === undefined ? initialPanel : pickedPanel);
@@ -47,29 +54,92 @@
 	let titleDraft = $state('');
 	let descDraft = $state<string | null>(null);
 	let labelDraft = $state('');
+	let labelColor = $state<LabelColor | null>('green');
+	/** The label being changed (clicked on the card), with its new colour and text. */
+	let editingLabel = $state<string | null>(null);
+	let editColor = $state<LabelColor | null>(null);
+	let editText = $state('');
+	let editEverywhere = $state(true);
 	let coverDraft = $state('');
-	let checkDraft = $state('');
+	/** New item text per checklist. */
+	let checkDrafts = $state<Record<string, string>>({});
+	let checklistTitle = $state('Checklist');
+	let memberSearch = $state('');
 	let commentDraft = $state('');
 
 	function close() {
 		pickedPanel = undefined;
-		showComments = editingTitle = false;
+		editingTitle = false;
 		descDraft = null;
-		labelDraft = coverDraft = checkDraft = commentDraft = '';
+		labelDraft = coverDraft = commentDraft = memberSearch = '';
+		labelColor = 'green';
+		editingLabel = null;
+		checkDrafts = {};
+		checklistTitle = 'Checklist';
 		onclose();
 	}
 
 	const save = (t: TaskDetail, body: TaskUpdate) => mutations.updateTask.mutateAsync({ taskId: t.id, body }).catch(() => {});
 
-	function addLabel(t: TaskDetail, raw = labelDraft) {
-		const label = raw.trim();
+	function addLabel(t: TaskDetail, label = makeLabel(labelColor, labelDraft)) {
 		if (label && !t.labels.includes(label)) save(t, { labels: [...t.labels, label] });
 		labelDraft = '';
 	}
+	function startLabelEdit(label: string) {
+		const l = parseLabel(label);
+		editingLabel = label;
+		editColor = l.color;
+		editText = l.text;
+		editEverywhere = true;
+	}
+	async function saveLabelEdit(t: TaskDetail) {
+		const old = editingLabel!;
+		const next = makeLabel(editColor, editText);
+		if (!next) return;
+		if (next !== old) {
+			if (editEverywhere) await mutations.changeLabel.mutateAsync({ label: old, to: next }).catch(() => {});
+			else await save(t, { labels: [...new Set(t.labels.map((l) => (l === old ? next : l)))] });
+		}
+		editingLabel = null;
+	}
 	const toggleMember = (t: TaskDetail, id: string) => {
 		const ids = t.members.map((m) => m.id);
-		save(t, { memberIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] });
+		return save(t, { memberIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] });
 	};
+
+	// Members panel: search the board's members; board admins can also pick teammates not on the board yet.
+	const boardId = $derived(task.data?.boardId ?? '');
+	const candidates = createBoardCandidatesQuery(() => boardId, () => panel === 'members' && canShare);
+	const matches = (name: string, email?: string | null) => `${name} ${email ?? ''}`.toLowerCase().includes(memberSearch.trim().toLowerCase());
+	const onBoard = $derived(members.filter((m) => matches(m.name, m.email)));
+	/** Labels used elsewhere on the board, offered with one click. */
+	const suggestions = $derived(boardLabels.filter((l) => !task.data?.labels.includes(l)));
+	async function addTeammate(t: TaskDetail, person: UserSummary) {
+		try {
+			await mutations.share.mutateAsync({ user: person.email ?? person.name, access: 'Member' });
+			await save(t, { memberIds: [...t.members.map((m) => m.id), person.id] });
+			memberSearch = '';
+		} catch {
+			/* the mutation shows the error */
+		}
+	}
+
+	function addChecklist(t: TaskDetail) {
+		const title = checklistTitle.trim();
+		if (!title) return;
+		mutations.addChecklist.mutate({ taskId: t.id, title });
+		checklistTitle = 'Checklist';
+		pickedPanel = null;
+	}
+	function addItem(t: TaskDetail, checklistId: string) {
+		const text = (checkDrafts[checklistId] ?? '').trim();
+		if (text) mutations.addChecklistItem.mutate({ taskId: t.id, text, checklistId });
+		checkDrafts[checklistId] = '';
+	}
+	async function deleteChecklist(title: string, id: string) {
+		if (await confirmAction({ title: 'Delete checklist?', message: `"${title}" and its items will be deleted.`, confirmLabel: 'Delete checklist' }))
+			mutations.deleteChecklist.mutate(id);
+	}
 
 	const ACTIONS: { panel: Exclude<CardPanel, null | 'cover'>; label: string; icon: IconName }[] = [
 		{ panel: 'labels', label: 'Labels', icon: 'tag' },
@@ -181,7 +251,15 @@
 					>
 						{#snippet trigger()}<Icon name="more" size={20} />{/snippet}
 					</Dropdown>
-					<button type="button" class={cn(iconBtn, showComments && 'border-brand-500 text-brand-600')} aria-pressed={showComments} aria-label="Comments" onclick={() => (showComments = !showComments)}>
+					<button
+						type="button"
+						class={iconBtn}
+						aria-label="Go to comments"
+						onclick={() => {
+							commentInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+							commentInput?.focus({ preventScroll: true });
+						}}
+					>
 						<Icon name="inbox" size={20} />
 					</button>
 					<button type="button" class="grid size-[38px] place-items-center text-brand-600" aria-label="Close" onclick={close}><Icon name="close" size={22} /></button>
@@ -218,11 +296,25 @@
 
 			{#if panel === 'labels' && editable}
 				<div class={panelBox}>
+					<h3 class="text-sm font-medium text-neutral-800">Labels</h3>
+					<ColorSwatches value={labelColor} label="Label colour" onchange={(c) => (labelColor = c)} />
 					<form class="flex gap-2" onsubmit={(e) => (e.preventDefault(), addLabel(t))}>
-						<input bind:value={labelDraft} placeholder="New label" aria-label="New label" list="board-labels" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
-						<datalist id="board-labels">{#each boardLabels.filter((l) => !t.labels.includes(l)) as l (l)}<option value={l}></option>{/each}</datalist>
-						<Button type="submit" size="md" icon="plus" disabled={!labelDraft.trim()}>Add</Button>
+						<input bind:value={labelDraft} placeholder={labelColor ? 'Text (optional)' : 'Label text'} aria-label="Label text" maxlength="40" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
+						<Button type="submit" size="md" icon="plus" disabled={!makeLabel(labelColor, labelDraft)}>Add</Button>
 					</form>
+					{#if suggestions.length}
+						<div class="flex flex-col gap-1.5">
+							<span class="text-xs text-neutral-500">Used on this board</span>
+							<div class="flex flex-wrap gap-1.5">
+								{#each suggestions as label (label)}
+									{@const l = parseLabel(label)}
+									<button type="button" class={cn('inline-flex h-7 items-center rounded-md px-2 text-xs font-medium hover:opacity-80', l.text ? l.chip : `${l.bar} w-10`)} title="Add {l.title}" onclick={() => addLabel(t, label)}>
+										{l.text}<span class="sr-only">Add label {l.title}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
 				</div>
 			{/if}
 
@@ -237,19 +329,46 @@
 
 			{#if panel === 'members' && editable}
 				<div class={panelBox}>
-					<h3 class="text-sm font-medium text-neutral-800">Board members</h3>
+					<h3 class="text-sm font-medium text-neutral-800">Members</h3>
+					<!-- svelte-ignore a11y_autofocus -->
+					<input bind:value={memberSearch} type="search" autofocus placeholder="Search people" aria-label="Search people" class="h-[38px] rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
+					<span class="text-xs text-neutral-500">On this board</span>
 					<ul class="flex flex-col gap-1">
-						{#each members as m (m.id)}
+						{#each onBoard as m (m.id)}
 							{@const on = t.members.some((x) => x.id === m.id)}
 							<li>
 								<button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-neutral-50" aria-pressed={on} onclick={() => toggleMember(t, m.id)}>
 									<Avatar src={m.avatar} name={m.name} size={28} /><span class="flex-1">{m.name}</span>
-									{#if on}<Icon name="check" size={18} class="text-brand-600" />{/if}
+									{#if on}<Icon name="check" size={18} class="text-brand-600" />{:else}<span class="text-xs text-neutral-500">Add</span>{/if}
 								</button>
 							</li>
+						{:else}
+							<li class="px-2 py-1.5 text-sm text-neutral-500">No one on the board matches.</li>
 						{/each}
 					</ul>
-					<p class="text-xs text-neutral-500">Only people on the board can be added. Use Share to invite others.</p>
+					{#if canShare}
+						{@const others = (candidates.data ?? []).filter((c) => matches(c.name, c.email))}
+						<span class="text-xs text-neutral-500">Your team (adding them also shares the board)</span>
+						{#if candidates.isPending}
+							<Skeleton height="36px" rounded="lg" />
+						{:else}
+							<ul class="flex max-h-56 flex-col gap-1 overflow-y-auto">
+								{#each others as c (c.id)}
+									<li>
+										<button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-neutral-50 disabled:opacity-50" disabled={mutations.share.isPending} onclick={() => addTeammate(t, c)}>
+											<Avatar src={c.avatar} name={c.name} size={28} />
+											<span class="flex min-w-0 flex-1 flex-col"><span class="truncate">{c.name}</span><span class="truncate text-xs text-neutral-500">{c.email}</span></span>
+											<Icon name="plus" size={16} class="text-brand-600" />
+										</button>
+									</li>
+								{:else}
+									<li class="px-2 py-1.5 text-sm text-neutral-500">{memberSearch ? 'No teammate matches.' : 'Everyone is already on the board.'}</li>
+								{/each}
+							</ul>
+						{/if}
+					{:else}
+						<p class="text-xs text-neutral-500">Only people on the board can be added. Ask a board admin to share the board with others.</p>
+					{/if}
 				</div>
 			{/if}
 
@@ -264,10 +383,15 @@
 					{#if t.labels.length}
 						<div class="flex flex-col gap-1.5"><span class="text-xs text-neutral-500">Labels</span>
 							<div class="flex flex-wrap gap-1.5">
-								{#each t.labels as l (l)}
-									<span class="inline-flex h-7 items-center gap-1 rounded-md bg-brand-50 px-2 text-xs text-brand-600">
-										{l}
-										{#if editable}<button type="button" aria-label="Remove label {l}" onclick={() => save(t, { labels: t.labels.filter((x) => x !== l) })}><Icon name="close" size={12} /></button>{/if}
+								{#each t.labels as label (label)}
+									{@const l = parseLabel(label)}
+									<span class={cn('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium', l.text ? l.chip : `${l.bar} min-w-10 text-white`, editingLabel === label && 'ring-2 ring-neutral-800 ring-offset-1')} title={l.title}>
+										{#if editable}
+											<button type="button" class="min-h-5 min-w-5 hover:underline" aria-label="Change label {l.title}" title="Change colour or text" onclick={() => startLabelEdit(label)}>{l.text}</button>
+											<button type="button" aria-label="Remove label {l.title}" onclick={() => save(t, { labels: t.labels.filter((x) => x !== label) })}><Icon name="close" size={12} /></button>
+										{:else}
+											{l.text}
+										{/if}
 									</span>
 								{/each}
 							</div>
@@ -282,6 +406,19 @@
 						</div>
 					{/if}
 				</div>
+			{/if}
+
+			{#if editingLabel && editable}
+				<form class={panelBox} onsubmit={(e) => (e.preventDefault(), saveLabelEdit(t))}>
+					<h3 class="text-sm font-medium text-neutral-800">Change label</h3>
+					<ColorSwatches value={editColor} label="New label colour" onchange={(c) => (editColor = c)} />
+					<input bind:value={editText} placeholder={editColor ? 'Text (optional)' : 'Label text'} aria-label="Label text" maxlength="40" class="h-[38px] rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
+					<Checkbox bind:checked={editEverywhere} label="Change it on every card on this board" />
+					<div class="flex gap-2">
+						<Button type="submit" size="sm" loading={mutations.changeLabel.isPending} disabled={!makeLabel(editColor, editText)}>Save</Button>
+						<Button variant="outline" size="sm" onclick={() => (editingLabel = null)}>Cancel</Button>
+					</div>
+				</form>
 			{/if}
 
 			<!-- Description -->
@@ -304,19 +441,34 @@
 				{/if}
 			</section>
 
-			<!-- Checklist -->
-			{#if t.checklistTotal || panel === 'checklist'}
-				<section class="flex flex-col gap-2">
-					<h3 class="flex items-center gap-2 text-md text-neutral-800"><Icon name="checkSquare" size={20} />Checklist
-						<span class="ml-auto text-xs text-neutral-500">{t.checklistDone}/{t.checklistTotal}</span>
+			<!-- Checklists: a card can have several ("Checklist" adds another) -->
+			{#if panel === 'checklist' && editable}
+				<form class={panelBox} onsubmit={(e) => (e.preventDefault(), addChecklist(t))}>
+					<h3 class="text-sm font-medium text-neutral-800">Add checklist</h3>
+					<div class="flex gap-2">
+						<!-- svelte-ignore a11y_autofocus -->
+						<input bind:value={checklistTitle} autofocus maxlength="200" aria-label="Checklist title" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
+						<Button type="submit" size="md" icon="plus" disabled={!checklistTitle.trim() || mutations.addChecklist.isPending}>Add</Button>
+					</div>
+				</form>
+			{/if}
+			{#each t.checklists as cl (cl.id)}
+				{@const done = cl.items.filter((i) => i.done).length}
+				<section class="flex flex-col gap-2" aria-label="Checklist {cl.title}">
+					<h3 class="flex items-center gap-2 text-md text-neutral-800">
+						<Icon name="checkSquare" size={20} /><span class="min-w-0 truncate">{cl.title}</span>
+						<span class="ml-auto text-xs text-neutral-500">{done}/{cl.items.length}</span>
+						{#if editable}
+							<button type="button" class="rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-brand-600" onclick={() => deleteChecklist(cl.title, cl.id)}>Delete</button>
+						{/if}
 					</h3>
-					{#if t.checklistTotal}
-						<div class="h-1.5 overflow-hidden rounded-full bg-neutral-200" role="progressbar" aria-label="Checklist progress" aria-valuenow={t.checklistDone} aria-valuemax={t.checklistTotal}>
-							<div class="h-full bg-brand-600 transition-[width]" style:width="{(t.checklistDone / t.checklistTotal) * 100}%"></div>
+					{#if cl.items.length}
+						<div class="h-1.5 overflow-hidden rounded-full bg-neutral-200" role="progressbar" aria-label="{cl.title} progress" aria-valuenow={done} aria-valuemax={cl.items.length}>
+							<div class="h-full bg-brand-600 transition-[width]" style:width="{(done / cl.items.length) * 100}%"></div>
 						</div>
 					{/if}
 					<ul class="flex flex-col gap-1">
-						{#each t.checklist as item (item.id)}
+						{#each cl.items as item (item.id)}
 							<li class="group flex items-center gap-2 rounded px-1 py-1 hover:bg-neutral-50">
 								<input type="checkbox" class="size-4 rounded border-neutral-300 text-brand-600 focus:ring-brand-500" checked={item.done} disabled={!editable} aria-label={item.text} onchange={(e) => mutations.toggleChecklistItem.mutate({ itemId: item.id, done: e.currentTarget.checked })} />
 								<span class={cn('flex-1 text-sm', item.done ? 'text-neutral-400 line-through' : 'text-neutral-800')}>{item.text}</span>
@@ -327,21 +479,21 @@
 						{/each}
 					</ul>
 					{#if editable}
-						<form class="flex gap-2" onsubmit={(e) => (e.preventDefault(), checkDraft.trim() && mutations.addChecklistItem.mutate({ taskId: t.id, text: checkDraft.trim() }), (checkDraft = ''))}>
-							<input bind:value={checkDraft} placeholder="Add an item" aria-label="New checklist item" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
-							<Button type="submit" size="md" disabled={!checkDraft.trim()}>Add</Button>
+						<form class="flex gap-2" onsubmit={(e) => (e.preventDefault(), addItem(t, cl.id))}>
+							<input bind:value={checkDrafts[cl.id]} placeholder="Add an item" aria-label="New item in {cl.title}" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
+							<Button type="submit" size="md" disabled={!(checkDrafts[cl.id] ?? '').trim()}>Add</Button>
 						</form>
 					{/if}
 				</section>
-			{/if}
+			{/each}
 
 			<FileAttachments entityType="task" entityId={t.id} canEdit={editable} />
 
 			<!-- Comments -->
-			{#if showComments}
-				<section class="flex flex-col gap-3 border-t border-neutral-100 pt-4" aria-label="Comments">
+			<section class="flex flex-col gap-3 border-t border-neutral-100 pt-4" aria-label="Comments">
+					<h3 class="flex items-center gap-2 text-md text-neutral-800"><Icon name="inbox" size={20} />Comments{#if comments.data?.length}<span class="text-sm text-neutral-500">({comments.data.length})</span>{/if}</h3>
 					<form class="flex gap-2" onsubmit={(e) => (e.preventDefault(), commentDraft.trim() && mutations.addComment.mutate({ taskId: t.id, body: commentDraft.trim() }), (commentDraft = ''))}>
-						<input bind:value={commentDraft} placeholder="Write a comment…" aria-label="Comment" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
+						<input bind:this={commentInput} bind:value={commentDraft} placeholder="Write a comment…" aria-label="Comment" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
 						<Button type="submit" size="md" icon="send" disabled={!commentDraft.trim()}>Send</Button>
 					</form>
 					{#if comments.isPending}
@@ -362,7 +514,6 @@
 						</ul>
 					{/if}
 				</section>
-			{/if}
 		</div>
 	{/if}
 </Modal>

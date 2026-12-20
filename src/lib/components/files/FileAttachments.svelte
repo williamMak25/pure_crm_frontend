@@ -29,7 +29,8 @@
 		() => entityId
 	);
 
-	type Upload = { key: string; name: string; progress: number; controller: AbortController };
+	/** `preview`: a local thumbnail for images while they upload (the original file is sent untouched). */
+	type Upload = { key: string; name: string; size: number; progress: number; preview: string | null; controller: AbortController };
 	let uploads = $state<Upload[]>([]);
 	let dragOver = $state(false);
 	let input = $state<HTMLInputElement | null>(null);
@@ -47,7 +48,8 @@
 	async function uploadOne(file: File) {
 		const error = problem(file);
 		if (error) return void toast.error(error);
-		const upload: Upload = { key: crypto.randomUUID(), name: file.name, progress: 0, controller: new AbortController() };
+		const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : null;
+		const upload: Upload = { key: crypto.randomUUID(), name: file.name, size: file.size, progress: 0, preview, controller: new AbortController() };
 		uploads.push(upload);
 		const row = () => uploads.find((u) => u.key === upload.key);
 		try {
@@ -59,6 +61,7 @@
 			if (!(e instanceof DOMException && e.name === 'AbortError')) toast.error(e instanceof Error ? e.message : 'Upload failed');
 		} finally {
 			uploads = uploads.filter((u) => u.key !== upload.key);
+			if (preview) URL.revokeObjectURL(preview);
 		}
 	}
 
@@ -108,9 +111,16 @@
 
 	{#each uploads as upload (upload.key)}
 		<div class="flex items-center gap-3 rounded-md bg-neutral-50 px-3 py-2" aria-live="polite">
-			<Spinner size={16} class="shrink-0 text-neutral-400" />
+			{#if upload.preview}
+				<img src={upload.preview} alt="" class="size-10 shrink-0 rounded object-cover" />
+			{:else}
+				<Spinner size={16} class="shrink-0 text-neutral-400" />
+			{/if}
 			<div class="flex min-w-0 flex-1 flex-col gap-1">
-				<span class="truncate text-sm text-neutral-700">{upload.name}</span>
+				<span class="flex items-center gap-2 text-sm text-neutral-700">
+					<span class="min-w-0 flex-1 truncate">{upload.name}</span>
+					<span class="shrink-0 text-xs text-neutral-500 tabular-nums">{Math.round(upload.progress * 100)}% of {sizeLabel(upload.size)}</span>
+				</span>
 				<span class="h-1 overflow-hidden rounded-full bg-neutral-200" role="progressbar" aria-label="Uploading {upload.name}" aria-valuenow={Math.round(upload.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
 					<span class="block h-full bg-brand-500 transition-[width]" style="width: {Math.round(upload.progress * 100)}%"></span>
 				</span>

@@ -13,7 +13,8 @@
 	import { monthLabel, quarterLabel } from './form';
 
 	// A quarterly review: the quarter's KPI score (from the monthly scorecards) and the manager's competency
-	// ratings (1–5) and comments. Final = 70% KPI + 30% ratings. Submitting locks it and shows it to the employee.
+	// ratings (1–5) and comments. Final = 70% KPI + 30% ratings. Submitting shows it to the employee. Super Admin and
+	// Manager can edit a submitted review; each earlier version is kept under "Earlier versions".
 	// The page re-mounts this dialog per employee and quarter.
 	interface Props {
 		employee: EmployeeRef;
@@ -36,7 +37,15 @@
 	});
 	const LABELS = ['Poor', 'Needs work', 'Good', 'Very good', 'Excellent'];
 
-	const locked = $derived(!editable || review.data?.status === 'Submitted');
+	const submitted = $derived(review.data?.status === 'Submitted');
+	/** Changing a submitted review (after "Edit Review"). */
+	let editing = $state(false);
+	const locked = $derived(!editable || (submitted && !editing));
+	function cancelEdit() {
+		ratings = { ...review.data!.ratings };
+		comments = review.data!.comments ?? '';
+		editing = false;
+	}
 	const rated = $derived(review.data ? review.data.competencies.filter((c) => ratings?.[c]).length : 0);
 	const manager = $derived(
 		review.data && rated ? Math.round((Object.values(ratings ?? {}).reduce((a, b) => a + b, 0) / rated / 5) * 1000) / 10 : null
@@ -54,10 +63,23 @@
 		},
 		{ success: `${name}'s review submitted`, onDone: () => onclose() }
 	);
+	const update = createHrMutation(() => performanceService.saveReview(id, quarter, body()), {
+		success: `${name}'s review updated`,
+		onDone: () => (editing = false)
+	});
+	async function confirmUpdate() {
+		const ok = await confirmAction({
+			title: 'Save changes?',
+			message: `The final score becomes ${final}%. The current version is kept under "Earlier versions", and ${name} is told the review was updated.`,
+			confirmLabel: 'Save changes',
+			danger: false
+		});
+		if (ok) update.mutate(undefined);
+	}
 	async function confirmSubmit() {
 		const ok = await confirmAction({
 			title: 'Submit review?',
-			message: `The review is locked with a final score of ${final}%, and ${name} can see it (and is notified if they have a login).`,
+			message: `The review is submitted with a final score of ${final}%, and ${name} can see it (and is notified if they have a login).`,
 			confirmLabel: 'Submit review',
 			danger: false
 		});
@@ -143,13 +165,62 @@
 			<div class="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-neutral-50 px-4 py-3">
 				<span class="text-sm text-neutral-600">Manager rating <span class="font-medium text-neutral-900">{manager === null ? '—' : `${manager}%`}</span></span>
 				<span class="text-sm text-neutral-600">Final score <span class="text-lg font-medium text-neutral-900">{final === null ? '—' : `${final}%`}</span></span>
-				{#if r.status === 'Submitted' && r.band}<StatusBadge status={r.band} />{/if}
+				{#if r.status === 'Submitted' && r.band && !editing}<StatusBadge status={r.band} />{/if}
 			</div>
+
+			{#if r.history.length}
+				<details class="group rounded-lg border border-neutral-200">
+					<summary class="flex cursor-pointer items-center justify-between px-3 py-2.5 text-sm font-medium text-neutral-800">
+						Earlier versions ({r.history.length})
+						<span class="text-xs font-normal text-neutral-500 group-open:hidden">Show</span>
+					</summary>
+					<ol class="flex flex-col divide-y divide-neutral-100 border-t border-neutral-100">
+						{#each r.history as v (v.version)}
+							<li class="flex flex-col gap-1.5 px-3 py-2.5 text-sm">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<span class="text-neutral-800">
+										Version {v.version}
+										<span class="text-neutral-500">· submitted {formatDate(v.submittedAt)}{v.reviewer ? ` by ${v.reviewer}` : ''}</span>
+									</span>
+									<span class="flex items-center gap-2 text-neutral-600">
+										Final <span class="font-medium text-neutral-900">{v.finalScore === null ? '—' : `${v.finalScore}%`}</span>
+										{#if v.band}<StatusBadge status={v.band} />{/if}
+									</span>
+								</div>
+								<p class="text-xs text-neutral-500">
+									KPI {v.kpiScore === null ? '—' : `${v.kpiScore}%`} · Manager {v.managerRating === null ? '—' : `${v.managerRating}%`} ·
+									{r.competencies.map((c) => `${c} ${v.ratings[c] ?? '—'}`).join(' · ')}
+								</p>
+								{#if v.comments}<p class="text-xs whitespace-pre-line text-neutral-600">“{v.comments}”</p>{/if}
+							</li>
+						{/each}
+					</ol>
+				</details>
+			{/if}
 		</div>
 	{/if}
 	{#snippet footer()}
-		{#if locked}
+		{#if !editable}
 			<Button size="lg" fullWidth onclick={onclose}>Close</Button>
+		{:else if submitted && !editing}
+			{#if review.data?.canEditSubmitted}
+				<Button variant="outline-brand" size="lg" fullWidth onclick={onclose}>Close</Button>
+				<Button size="lg" fullWidth icon="edit" onclick={() => (editing = true)}>Edit Review</Button>
+			{:else}
+				<Button size="lg" fullWidth onclick={onclose}>Close</Button>
+			{/if}
+		{:else if submitted}
+			<Button variant="outline-brand" size="lg" fullWidth disabled={update.isPending} onclick={cancelEdit}>Cancel</Button>
+			<Button
+				size="lg"
+				fullWidth
+				loading={update.isPending}
+				disabled={!review.data || rated < review.data.competencies.length}
+				title={review.data && rated < review.data.competencies.length ? 'Rate every competency' : undefined}
+				onclick={confirmUpdate}
+			>
+				Save Changes
+			</Button>
 		{:else}
 			<Button variant="outline-brand" size="lg" fullWidth loading={save.isPending} disabled={!ratings || submit.isPending} onclick={() => save.mutate(undefined)}>
 				Save Draft

@@ -35,6 +35,7 @@ export const ENDPOINTS = {
 	taskLists: '/projects/lists',
 	tasks: '/projects/tasks',
 	checklistItems: '/projects/checklist-items',
+	checklists: '/projects/checklists',
 	boardMembers: '/projects/board-members',
 
 	salesOrders: '/sales/orders',

@@ -9,8 +9,9 @@
 	import Icon from '../ui/icon/Icon.svelte';
 	import Input from '../ui/input/Input.svelte';
 	import Modal from '../ui/modal/Modal.svelte';
+	import ColorSwatches from './ColorSwatches.svelte';
 
-	// Board ⋮ menu: rename (board editors) and delete (board admins with the Projects "delete" permission).
+	// Board ⋮ menu: rename and change colour (board editors) and delete (board admins with the Projects "delete" permission).
 	// Hidden when the user can do neither. The API checks the same rights.
 	interface Props {
 		board: Board;
@@ -23,11 +24,12 @@
 	const actions = createBoardActions();
 	const canDelete = $derived(board.canManage && can(me.data, 'projects', 'delete'));
 	const items = $derived<DropdownItem[]>([
-		...(board.canEdit ? [{ value: 'rename', label: 'Rename board', icon: 'edit' as const }] : []),
+		...(board.canEdit ? [{ value: 'rename', label: 'Rename board', icon: 'edit' as const }, { value: 'color', label: 'Change colour', icon: 'tag' as const }] : []),
 		...(canDelete ? [{ value: 'delete', label: 'Delete board', icon: 'trash' as const, danger: true }] : [])
 	]);
 
 	let renaming = $state(false);
+	let coloring = $state(false);
 	let title = $state('');
 	let error = $state('');
 
@@ -36,6 +38,8 @@
 			title = board.title;
 			error = '';
 			renaming = true;
+		} else if (v === 'color') {
+			coloring = true;
 		} else if (v === 'delete') {
 			const n = board.taskCount;
 			const cards = n ? `, with its ${n} card${n === 1 ? '' : 's'} and their files,` : '';
@@ -65,4 +69,15 @@
 		<Input bind:value={title} label="Board Title" required placeholder="Enter Board Title" {error} oninput={() => (error = '')} />
 		<Button type="submit" size="lg" fullWidth loading={actions.rename.isPending}>Save</Button>
 	</form>
+</Modal>
+
+<Modal open={coloring} title="Board Colour" centerTitle width={426} onclose={() => (coloring = false)}>
+	<div class="flex flex-col gap-4">
+		<p class="text-sm text-neutral-600">Pick a colour for "{board.title}". It shows on the board's card.</p>
+		<ColorSwatches
+			value={board.color}
+			label="Board colour"
+			onchange={(color) => actions.recolor.mutate({ id: board.id, color }, { onSuccess: () => (coloring = false) })}
+		/>
+	</div>
 </Modal>

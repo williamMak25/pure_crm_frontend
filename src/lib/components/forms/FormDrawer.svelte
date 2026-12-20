@@ -4,6 +4,7 @@
 	import { createCrmPeopleQuery } from '#lib/queries/modules.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { canBeConsultant } from '#lib/utils/permissions.ts';
+	import { parseTime } from '#lib/utils/time.ts';
 	import { toPayload, validate, type FormErrors, type FormValues } from '#lib/utils/validation.ts';
 	import Button from '../ui/button/Button.svelte';
 	import Input from '../ui/input/Input.svelte';
@@ -107,6 +108,17 @@
 					/>
 				{:else if f.type === 'textarea'}
 					<Textarea bind:value={values[f.name]} label={f.label} required={f.required} placeholder={f.placeholder} rows={3} error={liveErrors[f.name]} />
+				{:else if f.type === 'time'}
+					<!-- Typed, not a picker: "930" or "5pm" becomes 09:30 / 17:00 on leaving the field. -->
+					<Input
+						bind:value={values[f.name]}
+						label={f.label}
+						required={f.required}
+						placeholder={f.placeholder ?? 'e.g. 09:30'}
+						autocomplete="off"
+						onblur={() => (values[f.name] = parseTime(values[f.name] ?? '') ?? values[f.name])}
+						error={liveErrors[f.name]}
+					/>
 				{:else}
 					<Input
 						bind:value={values[f.name]}

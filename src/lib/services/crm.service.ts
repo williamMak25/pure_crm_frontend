@@ -7,6 +7,7 @@ import type {
 	ActivityKind,
 	Consultant,
 	Contact,
+	ContactProfile,
 	CrmPerson,
 	Deal,
 	DealActivity,
@@ -28,7 +29,13 @@ import { http, type Query } from './http';
 import { createResourceService } from './resource.service';
 
 /** Students (Contact List). */
-export const contactService = createResourceService<Contact>(ENDPOINTS.contacts);
+export const contactService = {
+	...createResourceService<Contact>(ENDPOINTS.contacts),
+	/** Student details and parent / emergency contacts (any contact, including a pipeline card's). */
+	profile: (id: ID, signal?: AbortSignal) => http.get<ContactProfile>(`${ENDPOINTS.contacts}/${id}/profile`, undefined, signal),
+	saveProfile: (id: ID, body: Omit<ContactProfile, 'id' | 'name' | 'email' | 'phone' | 'pipeline'>) =>
+		http.put<ContactProfile>(`${ENDPOINTS.contacts}/${id}/profile`, body)
+};
 /** Leads tab. PATCH `{ status: 'Qualified' }` converts a lead to an opportunity (its pipeline card). */
 export const leadService = {
 	...createResourceService<Lead, LeadInput>(ENDPOINTS.leads),

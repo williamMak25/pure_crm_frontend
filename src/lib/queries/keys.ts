@@ -31,6 +31,7 @@ export const queryKeys = {
 		stats: (business: string, query: string) => ['crm', 'stats', business, query] as const,
 		savedFilters: (business: string, page: string) => ['crm', 'saved-filters', business, page] as const,
 		deal: (id: ID) => ['crm', 'deal', id] as const,
+		contactProfile: (id: ID) => ['crm', 'contact-profile', id] as const,
 		messages: (id: ID, kind?: string, search?: string) => ['crm', 'deal', id, 'messages', { kind, search }] as const,
 		activities: (id: ID) => ['crm', 'deal', id, 'activities'] as const,
 		history: (id: ID) => ['crm', 'deal', id, 'history'] as const,

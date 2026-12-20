@@ -1,4 +1,5 @@
 import type { BoardMember, Task } from '#lib/types/index.ts';
+import { parseLabel } from './labels';
 
 /** Figma "Filter" drawer. Within a section any ticked option matches; sections combine with AND. */
 export type FilterKey = 'members' | 'status' | 'due' | 'labels' | 'activity';
@@ -44,7 +45,7 @@ export function filterSections(members: BoardMember[], labels: string[], meId?: 
 		{
 			key: 'labels',
 			label: 'Labels',
-			options: [{ value: 'none', label: 'No labels' }, ...labels.map((l) => ({ value: l, label: l }))]
+			options: [{ value: 'none', label: 'No labels' }, ...labels.map((l) => ({ value: l, label: parseLabel(l).title }))]
 		},
 		{
 			key: 'activity',

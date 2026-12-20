@@ -1,7 +1,7 @@
 import { createMutation, createQuery, keepPreviousData, useQueryClient } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
-import { cashFlowService, leadService, notificationService, pipelineService, quotationService, salesOrderService, settingsService } from '#lib/services/index.ts';
-import type { Company, CrmPerson, DealInput, DealMessageKind, DealUpdate, ID, LeadStatus, ModulePermission, PipelineStage, UserUpdate, UserWithPassword, SecuritySettings, TrendRange } from '#lib/types/index.ts';
+import { cashFlowService, contactService, leadService, notificationService, pipelineService, quotationService, salesOrderService, settingsService } from '#lib/services/index.ts';
+import type { Company, ContactProfile, CrmPerson, DealInput, DealMessageKind, DealUpdate, ID, LeadStatus, ModulePermission, PipelineStage, UserUpdate, UserWithPassword, SecuritySettings, TrendRange } from '#lib/types/index.ts';
 import { STALE } from './client';
 import { queryKeys } from './keys';
 
@@ -143,6 +143,28 @@ export const createDeleteLeadMutation = () =>
 
 export const createDeleteDealMutation = () =>
 	createPipelineMutation((id: ID) => pipelineService.removeDeal(id), { success: 'Deal deleted' });
+
+/** Student details and parent / emergency contacts of a contact (Contact List or a pipeline card's). */
+export const createContactProfileQuery = (id: () => ID) =>
+	createQuery(() => ({
+		queryKey: queryKeys.crm.contactProfile(id()),
+		queryFn: ({ signal }: { signal: AbortSignal }) => contactService.profile(id(), signal),
+		enabled: !!id()
+	}));
+
+export function createSaveContactProfileMutation(onDone?: () => void) {
+	const client = useQueryClient();
+	return createMutation(() => ({
+		mutationFn: ({ id, body }: { id: ID; body: Parameters<typeof contactService.saveProfile>[1] }) => contactService.saveProfile(id, body),
+		onSuccess: (saved: ContactProfile) => {
+			client.setQueryData(queryKeys.crm.contactProfile(saved.id), saved);
+			client.invalidateQueries({ queryKey: queryKeys.resource.all('contacts') });
+			toast.success('Contact details saved');
+			onDone?.();
+		},
+		onError: (e: Error) => toast.error(e.message || 'Could not save the contact details')
+	}));
+}
 
 // Options functions read their inputs once so a shared query key never fetches with a stale id.
 export const createDealQuery = (id: () => ID | null) =>

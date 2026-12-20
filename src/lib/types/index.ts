@@ -176,6 +176,42 @@ export interface Contact {
 	followUpDate: string | null;
 	status: Status;
 	notes: string | null;
+	/** Set when the contact is on the pipeline: the Contact List and the card share this one record. */
+	pipeline: ContactPipeline | null;
+}
+
+export interface ContactPipeline {
+	dealId: ID;
+	stage: string;
+}
+
+export type ContactRelationship = 'Father' | 'Mother' | 'Guardian' | 'Sibling' | 'Spouse' | 'Other';
+
+/** A parent, guardian or emergency contact. */
+export interface ContactPerson {
+	name: string;
+	relationship: ContactRelationship;
+	phone: string | null;
+	email: string | null;
+	isEmergency: boolean;
+}
+
+/** Student details and parent / emergency contacts, the same on the Contact List and the pipeline card. */
+export interface ContactProfile {
+	id: ID;
+	name: string;
+	email: string | null;
+	phone: string | null;
+	dateOfBirth: string | null;
+	gender: string | null;
+	nationality: string | null;
+	passportNo: string | null;
+	address: string | null;
+	education: string | null;
+	/** "Other notes". */
+	notes: string | null;
+	people: ContactPerson[];
+	pipeline: ContactPipeline | null;
 }
 
 export type LeadStatus = 'Qualified' | 'Unqualified' | 'Open' | 'Won' | 'Lost';
@@ -463,6 +499,7 @@ export interface SearchResults {
 /* ---------- Project & Board ---------- */
 export type BoardStatus = 'Completed' | 'Planning' | 'In Progress';
 export type BoardAccess = 'Admin' | 'Member' | 'Viewer';
+export type BoardColor = 'green' | 'yellow' | 'orange' | 'red' | 'purple' | 'blue' | 'sky' | 'pink';
 
 /** Status and due date are worked out by the API from the board's cards. */
 export interface Board {
@@ -473,6 +510,8 @@ export interface Board {
 	status: BoardStatus;
 	taskCount: number;
 	dueDate: string | null;
+	/** The board's colour (the card label palette), or none. */
+	color: BoardColor | null;
 	/** Rename the board, add lists and cards. False for Viewers. */
 	canEdit: boolean;
 	/** Share, member access, delete. */
@@ -521,12 +560,21 @@ export interface ChecklistItem {
 	done: boolean;
 }
 
+export interface Checklist {
+	id: ID;
+	title: string;
+	items: ChecklistItem[];
+}
+
 /** The open card (Figma "Component 2"). */
 export interface TaskDetail extends Task {
 	boardId: ID;
 	listTitle: string;
 	description: string | null;
+	/** Every item of every checklist in one list (the counts use it). */
 	checklist: ChecklistItem[];
+	/** The card's checklists, each with its items. */
+	checklists: Checklist[];
 	canEdit: boolean;
 	/** Hidden from the board; restored from the board's "Archived cards". */
 	archived: boolean;
@@ -738,6 +786,8 @@ export interface EmployeeAccount {
 	email: string;
 	/** The employee already linked to it. */
 	employeeId: ID | null;
+	/** That employee's name. */
+	employee: string | null;
 }
 
 /** After "Create a new login" for an employee: the temporary password is shown once. */
@@ -833,6 +883,22 @@ export interface PerformanceReview extends ReviewSummary {
 	submittedAt: string | null;
 	/** Share of the KPI score in the final score (percent). */
 	kpiWeight: number;
+	/** Earlier submitted versions, newest first (HR only): kept each time a submitted review is edited. */
+	history: ReviewVersion[];
+	/** The viewer may edit it once submitted (Super Admin and Manager roles). */
+	canEditSubmitted: boolean;
+}
+
+export interface ReviewVersion {
+	version: number;
+	ratings: Record<string, number>;
+	comments: string | null;
+	kpiScore: number | null;
+	managerRating: number | null;
+	finalScore: number | null;
+	band: PerformanceBand | null;
+	reviewer: string | null;
+	submittedAt: string;
 }
 
 /** What the signed-in user may see in HR. */

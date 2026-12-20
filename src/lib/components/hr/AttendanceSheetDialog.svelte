@@ -3,6 +3,7 @@
 	import { attendanceService } from '#lib/services/index.ts';
 	import type { AttendanceMark, AttendanceSheetRow, AttendanceStatus } from '#lib/types/index.ts';
 	import { cn } from '#lib/utils/cn.ts';
+	import { parseTime, TIME_HINT } from '#lib/utils/time.ts';
 	import Button from '../ui/button/Button.svelte';
 	import Modal from '../ui/modal/Modal.svelte';
 	import { todayIso } from './form';
@@ -30,6 +31,8 @@
 		if (open && startDay) day = startDay;
 	});
 	let marks = $state<Record<string, Mark>>({});
+	/** Employees whose row the user has changed: their status and times stay when another date is picked. */
+	let edited = new Set<string>();
 	let loadedFor = $state('');
 	const sheet = createAttendanceSheetQuery(() => day, () => open);
 
@@ -37,7 +40,7 @@
 	$effect(() => {
 		const rows = sheet.data;
 		if (!rows || loadedFor === day) return;
-		marks = Object.fromEntries(rows.map((r) => [r.employeeId, startMark(r)]));
+		marks = Object.fromEntries(rows.map((r) => [r.employeeId, edited.has(r.employeeId) && marks[r.employeeId] ? marks[r.employeeId] : startMark(r)]));
 		loadedFor = day;
 	});
 	function startMark(r: AttendanceSheetRow): Mark {
@@ -47,11 +50,28 @@
 
 	const marked = $derived(Object.values(marks).filter((m) => m.status).length);
 	const rows = $derived(sheet.data ?? []);
-	const timeError = (m: Mark) => (m.checkIn && m.checkOut && m.checkOut < m.checkIn ? 'Check out is before check in' : '');
+	const badTime = (t: string) => !!t && !parseTime(t);
+	const timeError = (m: Mark) => {
+		if (badTime(m.checkIn) || badTime(m.checkOut)) return TIME_HINT;
+		const [inAt, outAt] = [parseTime(m.checkIn), parseTime(m.checkOut)];
+		return inAt && outAt && outAt < inAt ? 'Check out is before check in' : '';
+	};
+	function edit(employeeId: string) {
+		edited.add(employeeId);
+	}
+	function tidy(employeeId: string, key: 'checkIn' | 'checkOut') {
+		const mark = marks[employeeId];
+		// Closing the dialog blurs the focused box after its row is gone.
+		if (mark) mark[key] = parseTime(mark[key]) ?? mark[key];
+	}
 	const invalid = $derived(Object.values(marks).some((m) => timeError(m)));
 
 	function markAll(status: AttendanceStatus) {
-		for (const r of rows) if (!marks[r.employeeId]?.status) marks[r.employeeId] = { ...marks[r.employeeId], status };
+		for (const r of rows)
+			if (!marks[r.employeeId]?.status) {
+				marks[r.employeeId] = { ...marks[r.employeeId], status };
+				edit(r.employeeId);
+			}
 	}
 
 	const save = createHrMutation(
@@ -64,14 +84,15 @@
 			.map(([employeeId, m]) => ({
 				employeeId,
 				status: m.status as AttendanceStatus,
-				checkIn: m.status === 'Present' || m.status === 'Late' ? m.checkIn || null : null,
-				checkOut: m.status === 'Present' || m.status === 'Late' ? m.checkOut || null : null
+				checkIn: m.status === 'Present' || m.status === 'Late' ? parseTime(m.checkIn) : null,
+				checkOut: m.status === 'Present' || m.status === 'Late' ? parseTime(m.checkOut) : null
 			}));
 		if (entries.length) save.mutate(entries);
 	}
 	function close() {
 		loadedFor = '';
 		marks = {};
+		edited = new Set();
 		onclose();
 	}
 </script>
@@ -125,7 +146,7 @@
 										'h-8 rounded-md border px-2.5 text-sm',
 										m.status === s.value ? s.tone : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50'
 									)}
-									onclick={() => (marks[r.employeeId] = { ...m, status: m.status === s.value ? '' : s.value })}
+									onclick={() => ((marks[r.employeeId] = { ...m, status: m.status === s.value ? '' : s.value }), edit(r.employeeId))}
 								>
 									{s.short}
 								</button>
@@ -136,20 +157,31 @@
 								In
 								<!-- Bound straight to the row's mark: rebuilding the mark on every keystroke cleared a half-typed time. -->
 								<input
-									type="time"
+									type="text"
+									placeholder="09:00"
+									autocomplete="off"
+									title={TIME_HINT}
 									disabled={!working}
 									bind:value={marks[r.employeeId].checkIn}
-									class="h-8 w-36 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 tabular-nums disabled:bg-neutral-50 disabled:text-neutral-300"
+									oninput={() => edit(r.employeeId)}
+									onblur={() => tidy(r.employeeId, 'checkIn')}
+									aria-invalid={badTime(m.checkIn)}
+									class="h-8 w-24 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 tabular-nums disabled:bg-neutral-50 disabled:text-neutral-300 aria-invalid:border-brand-500"
 								/>
 							</label>
 							<label class="flex items-center gap-1 text-xs text-neutral-500">
 								Out
 								<input
-									type="time"
+									type="text"
+									placeholder="17:30"
+									autocomplete="off"
+									title={TIME_HINT}
 									disabled={!working}
 									bind:value={marks[r.employeeId].checkOut}
+									oninput={() => edit(r.employeeId)}
+									onblur={() => tidy(r.employeeId, 'checkOut')}
 									aria-invalid={!!timeError(m)}
-									class="h-8 w-36 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 tabular-nums disabled:bg-neutral-50 disabled:text-neutral-300 aria-invalid:border-brand-500"
+									class="h-8 w-24 rounded-md border border-neutral-200 px-2 text-sm text-neutral-800 tabular-nums disabled:bg-neutral-50 disabled:text-neutral-300 aria-invalid:border-brand-500"
 								/>
 							</label>
 						</div>
@@ -159,7 +191,7 @@
 		{/if}
 	</div>
 	{#snippet footer()}
-		<p class="hidden flex-1 self-center text-sm text-neutral-500 sm:block">{marked} of {rows.length} marked{invalid ? ' · fix the check-out times' : ''}</p>
+		<p class="hidden flex-1 self-center text-sm text-neutral-500 sm:block">{marked} of {rows.length} marked{invalid ? ' · fix the highlighted times' : ''}</p>
 		<Button variant="outline-brand" size="lg" onclick={close} disabled={save.isPending}>Cancel</Button>
 		<Button size="lg" loading={save.isPending} disabled={!marked || invalid} onclick={submit}>Save Attendance</Button>
 	{/snippet}

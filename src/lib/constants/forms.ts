@@ -165,7 +165,7 @@ export const FORMS = {
 	/** HR forms: the employee and login account dropdowns are filled by the pages (`withOptions`). */
 	employee: [
 		{ name: 'name', label: 'Full Name', required: true, placeholder: 'Enter full name' },
-		{ name: 'employeeNo', label: 'Employee ID', placeholder: 'Blank = random number, e.g. PEM-4821' },
+		{ name: 'employeeNo', label: 'Employee ID', placeholder: 'Blank = next number, e.g. PE - 001' },
 		{ name: 'email', label: 'Email', type: 'email', placeholder: 'name@example.com' },
 		{ name: 'phone', label: 'Phone Number', type: 'tel', placeholder: '09 xxx xxx xxx' },
 		{ name: 'userId', label: 'Login Account', type: 'select', options: [], placeholder: 'None (or the member with this email)' },
