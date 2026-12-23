@@ -27,6 +27,7 @@ export const ENDPOINTS = {
 	dealStats: '/crm/deals/stats',
 	savedFilters: '/crm/saved-filters',
 	crmSearch: '/crm/search',
+	crmDuplicates: '/crm/duplicates',
 	leadFacets: '/crm/leads/facets',
 	notifications: '/notifications',
 

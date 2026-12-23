@@ -13,7 +13,7 @@
 	});
 </script>
 
-<Modal open={!!current} title={shown?.title} width={420} raised role="alertdialog" onclose={() => settleConfirm(false)}>
+<Modal open={!!current} title={shown?.title} width={shown?.alternative ? 560 : 420} raised role="alertdialog" onclose={() => settleConfirm(false)}>
 	<div class="flex gap-3">
 		{#if shown?.danger}
 			<span class="grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600"><Icon name="alert" size={20} /></span>
@@ -22,6 +22,10 @@
 	</div>
 	{#snippet footer()}
 		<Button variant="outline" size="lg" fullWidth onclick={() => settleConfirm(false)}>Cancel</Button>
+		{#if shown?.alternative}
+			{@const alternative = shown.alternative}
+			<Button variant="outline-brand" size="lg" fullWidth onclick={() => (settleConfirm(false), alternative.onselect())}>{alternative.label}</Button>
+		{/if}
 		<!-- Focus starts on Cancel's side of the page, but Enter on this button confirms. -->
 		<Button size="lg" fullWidth class={shown?.danger ? '' : 'bg-neutral-800 hover:bg-neutral-900'} onclick={() => settleConfirm(true)}>
 			{shown?.confirmLabel}

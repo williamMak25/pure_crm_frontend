@@ -18,6 +18,9 @@
 	import { confirmDeleteCard, DELETE_CARD } from './card-actions';
 	import Checkbox from '../ui/checkbox/Checkbox.svelte';
 	import ColorSwatches from './ColorSwatches.svelte';
+	import { coverSrc, FILE_COVER } from './cover';
+	import { createFilesQuery, useFilesRefresh } from '#lib/queries/files.ts';
+	import { fileService, MAX_FILE_MB, sendFile } from '#lib/services/index.ts';
 	import { makeLabel, parseLabel, type LabelColor } from './labels';
 
 	// Figma "Component 2": the open card. Title, list picker, cover / more / comments / close,
@@ -60,7 +63,9 @@
 	let editColor = $state<LabelColor | null>(null);
 	let editText = $state('');
 	let editEverywhere = $state(true);
-	let coverDraft = $state('');
+	/** Cover upload in progress (0–1), or null. */
+	let coverProgress = $state<number | null>(null);
+	let coverInput = $state<HTMLInputElement | null>(null);
 	/** New item text per checklist. */
 	let checkDrafts = $state<Record<string, string>>({});
 	let checklistTitle = $state('Checklist');
@@ -71,7 +76,7 @@
 		pickedPanel = undefined;
 		editingTitle = false;
 		descDraft = null;
-		labelDraft = coverDraft = commentDraft = memberSearch = '';
+		labelDraft = commentDraft = memberSearch = '';
 		labelColor = 'green';
 		editingLabel = null;
 		checkDrafts = {};
@@ -121,6 +126,30 @@
 			memberSearch = '';
 		} catch {
 			/* the mutation shows the error */
+		}
+	}
+
+	// Cover: upload a photo (it joins the card's files and becomes the cover), or pick one of the card's photos.
+	const cardFiles = createFilesQuery(() => ({ type: 'task', id: taskId }));
+	const refreshFiles = useFilesRefresh();
+	const cardPhotos = $derived((cardFiles.data ?? []).filter((f) => f.contentType.startsWith('image/') && !f.name.toLowerCase().endsWith('.heic')));
+	async function uploadCover(t: TaskDetail, file: File | undefined) {
+		if (coverInput) coverInput.value = '';
+		if (!file) return;
+		if (!file.type.startsWith('image/')) return void toast.error(`${file.name} isn't a picture`);
+		if (file.size > MAX_FILE_MB * 1024 * 1024) return void toast.error(`${file.name} is over ${MAX_FILE_MB} MB`);
+		coverProgress = 0;
+		try {
+			const ticket = await fileService.start('task', t.id, file);
+			await sendFile(ticket, file, (p) => (coverProgress = p));
+			await fileService.complete(ticket.file.id);
+			refreshFiles('task', t.id);
+			await save(t, { cover: `${FILE_COVER}${ticket.file.id}` });
+			toast.success('Cover photo set');
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : 'Upload failed');
+		} finally {
+			coverProgress = null;
 		}
 	}
 
@@ -191,7 +220,7 @@
 					{/if}
 				</div>
 			{/if}
-			{#if t.cover}<LazyImage src={t.cover} alt="" aspect="16 / 6" class="rounded-lg" />{/if}
+			{#if t.cover}<LazyImage src={coverSrc(t.cover)!} alt="" aspect="16 / 6" class="rounded-lg" />{/if}
 
 			<!-- Header -->
 			<div class="flex flex-wrap items-center gap-3">
@@ -283,14 +312,32 @@
 			{#if panel === 'cover' && editable}
 				<div class={panelBox}>
 					<h3 class="text-sm font-medium text-neutral-800">Cover</h3>
-					<form class="flex gap-2" onsubmit={(e) => (e.preventDefault(), coverDraft.trim() && save(t, { cover: coverDraft.trim() }), (coverDraft = ''))}>
-						<input bind:value={coverDraft} placeholder="Image URL (https://…)" aria-label="Cover image URL" class="h-[38px] flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-brand-500" />
-						<Button type="submit" size="md" disabled={!coverDraft.trim()}>Set</Button>
-					</form>
-					<div class="flex gap-2">
-						<Button variant="outline" size="sm" onclick={() => save(t, { cover: '/images/task-cover.png' })}>Use sample image</Button>
+					<div class="flex flex-wrap items-center gap-2">
+						<Button size="sm" icon="upload" loading={coverProgress !== null} onclick={() => coverInput?.click()}>Upload photo</Button>
+						<input bind:this={coverInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden" aria-label="Choose a cover photo" onchange={(e) => uploadCover(t, e.currentTarget.files?.[0])} />
 						{#if t.cover}<Button variant="outline-brand" size="sm" onclick={() => save(t, { cover: null })}>Remove cover</Button>{/if}
+						{#if coverProgress !== null}<span class="text-xs text-neutral-500 tabular-nums">Uploading… {Math.round(coverProgress * 100)}%</span>{/if}
 					</div>
+					{#if cardPhotos.length}
+						<div class="flex flex-col gap-1.5">
+							<span class="text-xs text-neutral-500">Or use a photo already on this card</span>
+							<div class="flex flex-wrap gap-2">
+								{#each cardPhotos as photo (photo.id)}
+									{@const current = t.cover === `${FILE_COVER}${photo.id}`}
+									<button
+										type="button"
+										class={cn('overflow-hidden rounded-md border-2', current ? 'border-brand-500' : 'border-transparent hover:border-neutral-300')}
+										aria-label="Use {photo.name} as the cover"
+										aria-pressed={current}
+										title={photo.name}
+										onclick={() => save(t, { cover: `${FILE_COVER}${photo.id}` })}
+									>
+										<img src={fileService.downloadHref(photo.id)} alt="" loading="lazy" class="h-14 w-20 object-cover" />
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
 				</div>
 			{/if}
 
@@ -421,21 +468,35 @@
 				</form>
 			{/if}
 
-			<!-- Description -->
+			<!-- Description: shown in full (line breaks kept); Edit opens a box that grows with the text -->
 			<section class="flex flex-col gap-2">
-				<h3 class="flex items-center gap-2 text-md text-neutral-800"><Icon name="text" size={20} />Description</h3>
-				<textarea
-					value={descDraft ?? t.description ?? ''}
-					rows="4"
-					placeholder="Add more detailed description"
-					aria-label="Description"
-					disabled={!editable}
-					class="w-full resize-y rounded-lg border border-neutral-200 px-3 py-2.5 text-sm text-neutral-800 outline-none placeholder:text-neutral-500 focus:border-brand-500 disabled:bg-neutral-50"
-					oninput={(e) => (descDraft = e.currentTarget.value)}
-				></textarea>
-				{#if descDraft !== null && descDraft !== (t.description ?? '')}
+				<h3 class="flex items-center gap-2 text-md text-neutral-800">
+					<Icon name="text" size={20} />Description
+					{#if editable && t.description && descDraft === null}
+						<button type="button" class="ml-auto rounded-md px-2 py-1 text-sm text-brand-600 hover:bg-brand-50" onclick={() => (descDraft = t.description ?? '')}>Edit</button>
+					{/if}
+				</h3>
+				{#if descDraft === null && t.description}
+					<div class="max-h-[60vh] overflow-y-auto rounded-lg bg-neutral-50 px-3 py-2.5 text-sm break-words whitespace-pre-wrap text-neutral-800">{t.description}</div>
+				{:else if descDraft === null}
+					{#if editable}
+						<button type="button" class="w-full rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-left text-sm text-neutral-500 hover:bg-neutral-50" onclick={() => (descDraft = '')}>Add more detailed description</button>
+					{:else}
+						<p class="text-sm text-neutral-500">No description.</p>
+					{/if}
+				{:else}
+					<!-- svelte-ignore a11y_autofocus -->
+					<textarea
+						value={descDraft}
+						rows={Math.min(20, Math.max(4, descDraft.split('\n').length + 1))}
+						autofocus
+						placeholder="Add more detailed description"
+						aria-label="Description"
+						class="w-full resize-y rounded-lg border border-neutral-200 px-3 py-2.5 text-sm text-neutral-800 outline-none placeholder:text-neutral-500 focus:border-brand-500"
+						oninput={(e) => (descDraft = e.currentTarget.value)}
+					></textarea>
 					<div class="flex gap-2">
-						<Button size="sm" loading={mutations.updateTask.isPending} onclick={() => save(t, { description: descDraft?.trim() || null }).then(() => (descDraft = null))}>Save</Button>
+						<Button size="sm" loading={mutations.updateTask.isPending} disabled={descDraft === (t.description ?? '')} onclick={() => save(t, { description: descDraft?.trim() || null }).then(() => (descDraft = null))}>Save</Button>
 						<Button variant="outline" size="sm" onclick={() => (descDraft = null)}>Cancel</Button>
 					</div>
 				{/if}
@@ -487,7 +548,13 @@
 				</section>
 			{/each}
 
-			<FileAttachments entityType="task" entityId={t.id} canEdit={editable} />
+			<FileAttachments
+				entityType="task"
+				entityId={t.id}
+				canEdit={editable}
+				cover={t.cover}
+				oncover={editable ? (cover) => save(t, { cover }) : undefined}
+			/>
 
 			<!-- Comments -->
 			<section class="flex flex-col gap-3 border-t border-neutral-100 pt-4" aria-label="Comments">

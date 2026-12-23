@@ -1,16 +1,20 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import { createHrMutation, createKpiMetricsQuery, createScorecardQuery } from '#lib/queries/hr.ts';
 	import { performanceService } from '#lib/services/index.ts';
 	import type { EmployeeRef, KpiMetric } from '#lib/types/index.ts';
 	import { cn } from '#lib/utils/cn.ts';
+	import { isSuperAdminOrManager } from '#lib/utils/permissions.ts';
 	import Button from '../ui/button/Button.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
 	import Modal from '../ui/modal/Modal.svelte';
 	import { monthLabel } from './form';
+	import KpiMetricDialog from './KpiMetricDialog.svelte';
 
 	// "Set Targets": up to 8 KPIs for an employee's month, each with a target and a weight (adding up to 100%).
-	// The page re-mounts this dialog per employee and month.
+	// The page re-mounts this dialog per employee and month. Super Admin and Manager can also add the company's own
+	// KPIs ("Add new KPI…" in the dropdown) and edit them (the pencil beside a custom KPI).
 	interface Props {
 		employee: EmployeeRef;
 		month: string;
@@ -20,6 +24,15 @@
 	const { id, name, hasAccount } = untrack(() => employee);
 
 	const metrics = createKpiMetricsQuery();
+	const me = createMeQuery();
+	const canManage = $derived(isSuperAdminOrManager(me.data));
+	const NEW_KPI = '__new';
+	/** The custom KPI dialog: which row it fills in, and the KPI being edited (none = a new one). */
+	let kpiDialog = $state<{ row: number; metric: KpiMetric | null } | null>(null);
+	function pick(i: number, value: string) {
+		if (value === NEW_KPI) kpiDialog = { row: i, metric: null };
+		else rows![i].metric = value;
+	}
 	const current = createScorecardQuery(() => id, () => month);
 	type Row = { metric: string; target: string; weight: string };
 	let rows = $state<Row[] | null>(null);
@@ -56,7 +69,7 @@
 <Modal open title="Set KPI Targets · {name}" width={760} {onclose}>
 	<div class="flex flex-col gap-4">
 		<p class="text-sm text-neutral-600">
-			{monthLabel(month)}. The system counts each KPI's actual. Weights say how much each KPI counts and must add up to 100%.
+			{monthLabel(month)}. The system counts each KPI's actual (Custom KPIs are typed in on the scorecard). Weights say how much each KPI counts and must add up to 100%.
 		</p>
 		{#if !hasAccount}
 			<p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
@@ -75,7 +88,7 @@
 					{@const error = rowError(row) || (rows.filter((r) => r.metric === row.metric).length > 1 ? 'Used twice' : '')}
 					<li class="flex flex-col gap-1.5 rounded-lg border border-neutral-200 p-3">
 						<div class="flex flex-wrap items-center gap-2">
-							<select class="{input} min-w-0 flex-1" aria-label="KPI {i + 1}" bind:value={row.metric}>
+							<select class="{input} min-w-0 flex-1" aria-label="KPI {i + 1}" value={row.metric} onchange={(e) => { pick(i, e.currentTarget.value); e.currentTarget.value = rows![i].metric; }}>
 								<option value="" disabled>Choose a KPI</option>
 								{#each Object.entries(groups) as [group, list] (group)}
 									<optgroup label={group}>
@@ -84,7 +97,13 @@
 										{/each}
 									</optgroup>
 								{/each}
+								{#if canManage}<option value={NEW_KPI}>+ Add new KPI…</option>{/if}
 							</select>
+							{#if canManage && metric?.custom}
+								<button type="button" class="grid size-8 place-items-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-brand-600" aria-label="Edit {metric.label}" title="Edit this KPI" onclick={() => (kpiDialog = { row: i, metric })}>
+									<Icon name="edit" size={16} />
+								</button>
+							{/if}
 							<label class="flex items-center gap-1.5 text-sm text-neutral-600">
 								Target
 								<input class="{input} w-32" type="number" min="0" step="any" bind:value={row.target} aria-label="Target for KPI {i + 1}" />
@@ -122,3 +141,18 @@
 		</Button>
 	{/snippet}
 </Modal>
+
+{#if kpiDialog}
+	<KpiMetricDialog
+		metric={kpiDialog.metric}
+		onsaved={(m) => {
+			if (rows && kpiDialog) rows[kpiDialog.row].metric = m.key;
+			kpiDialog = null;
+		}}
+		ondeleted={(key) => {
+			if (rows) rows = rows.map((r) => (r.metric === key ? { ...r, metric: '' } : r));
+			kpiDialog = null;
+		}}
+		onclose={() => (kpiDialog = null)}
+	/>
+{/if}

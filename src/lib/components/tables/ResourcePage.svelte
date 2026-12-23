@@ -3,7 +3,8 @@
 	import type { Snippet } from 'svelte';
 	import type { FormField } from '#lib/constants/forms.ts';
 	import type { ModuleTab } from '#lib/constants/navigation.ts';
-	import { createCreateMutation } from '#lib/queries/resource.ts';
+	import { createCreateMutation, createDeleteMutation } from '#lib/queries/resource.ts';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import type { ResourceService } from '#lib/services/resource.service.ts';
 	import FormDrawer from '../forms/FormDrawer.svelte';
 	import ModuleLayout from '../layout/ModuleLayout.svelte';
@@ -43,6 +44,9 @@
 		onadd?: () => void;
 		/** After the generic drawer created a record, e.g. to refresh other caches. */
 		oncreated?: (row: T) => void;
+		/** Show a delete button in each row (e.g. Super Admin only); `rowLabel` names the row in the confirm. */
+		canDelete?: boolean;
+		rowLabel?: (row: T) => string;
 	}
 
 	let {
@@ -64,12 +68,21 @@
 		onsearch,
 		intro,
 		onadd,
-		oncreated
+		oncreated,
+		canDelete = false,
+		rowLabel
 	}: Props = $props();
 
 	let formOpen = $state(false);
 	let viewing = $state<T | null>(null);
 	// Each route mounts its own ResourcePage, so these props are fixed for its lifetime.
+	const what = untrack(() => formTitle.replace('Add New ', ''));
+	const remove = untrack(() => createDeleteMutation(name, service, `${what} deleted`));
+	async function confirmDelete(row: T) {
+		const label = rowLabel?.(row) ?? `This ${what.toLowerCase()}`;
+		if (await confirmAction({ title: `Delete ${what.toLowerCase()}?`, message: `${label} will be deleted. This can't be undone.`, confirmLabel: 'Delete' }))
+			remove.mutate(row.id);
+	}
 	const create = untrack(() =>
 		createCreateMutation(name, service, { successMessage: `${formTitle.replace('Add New ', '')} added`, onSuccess: oncreated })
 	);
@@ -83,6 +96,7 @@
 	{@render intro?.()}
 	<ResourceTable {name} {service} {columns} caption={addLabel.replace('Add ', '') + ' list'} {rowHref} {initialSearch} {onsearch}
 		onview={onview ?? ((r) => (viewing = r))}
+		ondelete={canDelete ? confirmDelete : undefined}
 		{cell}
 		{headerCell}
 		{filters}

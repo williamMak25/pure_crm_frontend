@@ -37,7 +37,8 @@
 	}
 </script>
 
-<Modal {open} title="Move Card" width={326} onclose={close}>
+<!-- Raised: it also opens from inside an open card ("Move" in the card's ⋯), and must sit above that dialog. -->
+<Modal {open} title="Move Card" width={326} raised onclose={close}>
 	<div class="flex flex-col gap-4">
 		<Select
 			value={targetBoard}

@@ -42,7 +42,7 @@
 	let viewing = $state<Employee | null>(null);
 	let editing = $state<Employee | null>(null);
 
-	// "Login Account": a company member who then sees their own HR records, or a new Staff login made from the
+	// "Login Account": a company member who then sees their own HR records, or a new Marketing login made from the
 	// employee's name, email and phone. Every account is listed with its email; ones already linked to another
 	// employee are shown greyed out with that employee's name.
 	const NEW_LOGIN = 'new';
@@ -57,7 +57,7 @@
 			return { label: `${a.name} (${a.email})${taken ? ` · linked to ${a.employee}` : ''}`, value: a.id, disabled: taken };
 		})
 	];
-	// "Login Role" for a new login: Staff unless someone who may add users (Setting · Create) picks another.
+	// "Login Role" for a new login: Marketing unless someone who may add users (Setting · Create) picks another.
 	const canPickRole = $derived(!!me.data && (me.data.isSuperuser || can(me.data, 'settings', 'create')));
 	const roles = createRolesQuery();
 	const roleOptions = $derived(
@@ -76,13 +76,14 @@
 	);
 
 	let adding = $state(false);
-	let password = $state<{ user: { name: string; email: string }; temporaryPassword: string | null } | null>(null);
+	let password = $state<{ user: { name: string; email: string }; temporaryPassword: string | null; emailed: boolean; emailProblem: string | null } | null>(null);
 	const create = createHrMutation((body: Record<string, unknown>) => employeeService.create(body as Partial<Employee>), {
 		success: (e) => `${e.name} added`
 	});
 	const login = createHrMutation(({ id, roleId }: { id: string; roleId?: string }) => employeeService.createLogin(id, roleId), {
 		onDone: (r) => {
-			if (r.temporaryPassword) password = { user: { name: r.name, email: r.email }, temporaryPassword: r.temporaryPassword };
+			if (r.temporaryPassword)
+				password = { user: { name: r.name, email: r.email }, temporaryPassword: r.temporaryPassword, emailed: r.emailed, emailProblem: r.emailProblem };
 			else toast.success(`${r.employee.name} is linked to the existing account ${r.email}`);
 		}
 	});

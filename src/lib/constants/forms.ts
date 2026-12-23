@@ -173,8 +173,8 @@ export const FORMS = {
 		{ name: 'joinDate', label: 'Join Date', type: 'date' },
 		{ name: 'salary', label: 'Basic Salary', type: 'number', placeholder: '0' },
 		status(['Active', 'On Leave', 'Inactive']),
-		// Shown with "+ Create new login" (userId "new"). Blank = Staff; other roles need User Management rights.
-		{ name: 'loginRoleId', label: 'Login Role', type: 'select', options: [], placeholder: 'Staff', showIf: (v) => v.userId === 'new' }
+		// Shown with "+ Create new login" (userId "new"). Blank = Marketing; other roles need User Management rights.
+		{ name: 'loginRoleId', label: 'Login Role', type: 'select', options: [], placeholder: 'Marketing', showIf: (v) => v.userId === 'new' }
 	],
 	attendance: [
 		{ name: 'employeeId', label: 'Employee', type: 'select', required: true, options: [] },

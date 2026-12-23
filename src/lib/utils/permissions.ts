@@ -12,3 +12,10 @@ export const can = (user: CurrentUser | undefined, module: string, action: Permi
  * members with the Consultant role, Admins and the Super Admin. The API works this out (and checks it again).
  */
 export const canBeConsultant = (person: CrmPerson) => person.consultant;
+
+/**
+ * The client's choice for editing submitted reviews, adding the company's own KPIs and typing in KPI actuals:
+ * the Super Admin and the Manager role. The API checks the same.
+ */
+export const isSuperAdminOrManager = (user: CurrentUser | undefined) =>
+	!!user && (user.isSuperuser || user.isCompanySuperAdmin || user.role === 'Manager');

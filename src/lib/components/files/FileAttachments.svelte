@@ -6,6 +6,7 @@
 	import type { FileEntity, ID, StoredFile } from '#lib/types/index.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import { formatDate } from '#lib/utils/format.ts';
+	import Dropdown from '../ui/dropdown/Dropdown.svelte';
 	import Icon from '../ui/icon/Icon.svelte';
 	import Spinner from '../ui/spinner/Spinner.svelte';
 
@@ -19,8 +20,12 @@
 		/** Without the outer border (inside a tab that already frames it). */
 		bare?: boolean;
 		class?: string;
+		/** The record's cover (a project card): pictures get "Add cover photo" / "Remove cover photo" in a ⋯ menu. */
+		cover?: string | null;
+		/** Sets the cover to `file:<id>`, or clears it with null. */
+		oncover?: (cover: string | null) => void;
 	}
-	let { entityType, entityId, canEdit, bare = false, class: className }: Props = $props();
+	let { entityType, entityId, canEdit, bare = false, class: className, cover = null, oncover }: Props = $props();
 
 	const files = createFilesQuery(() => ({ type: entityType, id: entityId }));
 	const refresh = useFilesRefresh();
@@ -78,6 +83,22 @@
 	const sizeLabel = (bytes: number) =>
 		bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	const isImage = (f: StoredFile) => f.contentType.startsWith('image/');
+	/** Images whose preview couldn't load (e.g. HEIC in most browsers): they get the document look instead. */
+	let broken = $state<Record<string, true>>({});
+	/** The document-style thumbnail: the file type, coloured like the app it opens in. */
+	const DOC_KINDS: { ext: string[]; label: string; tone: string }[] = [
+		{ ext: ['pdf'], label: 'PDF', tone: 'bg-red-50 text-red-600 border-red-200' },
+		{ ext: ['doc', 'docx'], label: 'DOC', tone: 'bg-blue-50 text-blue-600 border-blue-200' },
+		{ ext: ['xls', 'xlsx', 'csv'], label: 'XLS', tone: 'bg-green-50 text-green-700 border-green-200' },
+		{ ext: ['ppt', 'pptx'], label: 'PPT', tone: 'bg-orange-50 text-orange-600 border-orange-200' },
+		{ ext: ['zip'], label: 'ZIP', tone: 'bg-amber-50 text-amber-700 border-amber-200' }
+	];
+	function docKind(f: StoredFile) {
+		const ext = f.name.includes('.') ? f.name.split('.').pop()!.toLowerCase() : '';
+		const kind = DOC_KINDS.find((k) => k.ext.includes(ext));
+		if (kind) return kind;
+		return { label: (ext || 'file').slice(0, 4).toUpperCase(), tone: 'bg-neutral-50 text-neutral-600 border-neutral-200' };
+	}
 </script>
 
 <section
@@ -142,9 +163,29 @@
 		<ul class="flex flex-col">
 			{#each files.data as file (file.id)}
 				<li class="group flex items-center gap-3 rounded-md px-1 py-1.5 hover:bg-neutral-50">
-					<Icon name={isImage(file) ? 'image' : 'paperclip'} size={18} class="shrink-0 text-neutral-400" />
+					<a href={fileService.downloadHref(file.id)} class="flex w-12 shrink-0 justify-center" aria-hidden="true" tabindex="-1">
+						{#if isImage(file) && !broken[file.id]}
+							<!-- The uploaded photo itself, small (loaded when it scrolls into view). -->
+							<img
+								src={fileService.downloadHref(file.id)}
+								alt=""
+								loading="lazy"
+								class="size-12 rounded-md border border-neutral-200 bg-neutral-100 object-cover"
+								onerror={() => (broken[file.id] = true)}
+							/>
+						{:else}
+							{@const kind = docKind(file)}
+							<!-- A page with a folded corner and the file type, like a document icon. -->
+							<span class="relative grid h-12 w-10 place-items-end overflow-hidden rounded-md border {kind.tone}">
+								<span class="absolute top-0 right-0 size-3 rounded-bl-sm border-b border-l border-inherit bg-white"></span>
+								<span class="w-full pb-1 text-center text-[10px] leading-none font-semibold">{kind.label}</span>
+							</span>
+						{/if}
+					</a>
 					<a href={fileService.downloadHref(file.id)} class="flex min-w-0 flex-1 flex-col" title="Download {file.name}">
-						<span class="truncate text-sm text-neutral-800 group-hover:text-brand-600">{file.name}</span>
+						<span class="truncate text-sm text-neutral-800 group-hover:text-brand-600">
+							{file.name}{#if cover === `file:${file.id}`}<span class="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-600">Cover</span>{/if}
+						</span>
 						<span class="truncate text-xs text-neutral-500">
 							{[sizeLabel(file.size), file.uploadedBy?.name, file.uploadedAt && formatDate(file.uploadedAt)].filter(Boolean).join(' · ')}
 						</span>
@@ -152,6 +193,17 @@
 					<a href={fileService.downloadHref(file.id)} class="grid size-7 place-items-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-brand-600" aria-label="Download {file.name}">
 						<Icon name="download" size={16} />
 					</a>
+					{#if oncover && isImage(file)}
+						{@const isCover = cover === `file:${file.id}`}
+						<Dropdown
+							items={isCover ? [{ value: 'remove', label: 'Remove cover photo', icon: 'image' }] : [{ value: 'set', label: 'Add cover photo', icon: 'image' }]}
+							onselect={(v) => oncover(v === 'set' ? `file:${file.id}` : null)}
+							triggerLabel="More actions for {file.name}"
+							triggerClass="grid size-7 place-items-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-brand-600"
+						>
+							{#snippet trigger()}<Icon name="more" size={16} />{/snippet}
+						</Dropdown>
+					{/if}
 					{#if canEdit}
 						<button
 							type="button"

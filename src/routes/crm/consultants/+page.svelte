@@ -2,6 +2,7 @@
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { queryKeys } from '#lib/queries/keys.ts';
 	import ResourcePage from '#lib/components/tables/ResourcePage.svelte';
+	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import type { Column } from '#lib/components/tables/types.ts';
 	import { FORMS } from '#lib/constants/forms.ts';
 	import { MODULES } from '#lib/constants/modules.ts';
@@ -19,6 +20,8 @@
 	// Each consultant here joins the company as a member, so they can be picked as a lead's Assigned Owner
 	// and a card's "Consultant By": refresh those pickers once one is added.
 	const client = useQueryClient();
+	// Deleting is for Super Admins only (the API checks it too).
+	const me = createMeQuery();
 </script>
 
 <svelte:head><title>Consultants · PURE ERP</title></svelte:head>
@@ -27,6 +30,8 @@
 	module={MODULES.crm}
 	name="consultants"
 	service={consultantService}
+	canDelete={!!me.data?.isCompanySuperAdmin}
+	rowLabel={(row) => row.name}
 	{columns}
 	addLabel="Add Consultant"
 	formTitle="Add New Consultant"

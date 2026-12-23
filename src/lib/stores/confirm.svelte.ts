@@ -12,6 +12,8 @@ export interface ConfirmOptions {
 	confirmLabel: string;
 	/** Red button for destructive actions. Defaults to true. */
 	danger?: boolean;
+	/** A third button (e.g. "Open existing"): runs `onselect`, and the question resolves false. */
+	alternative?: { label: string; onselect: () => void };
 }
 
 type Pending = ConfirmOptions & { resolve: (ok: boolean) => void };

@@ -25,7 +25,8 @@
 	let justCreated: UserWithPassword | null = null;
 	// An existing account just joins this company and keeps its password: no password dialog for that.
 	const invite = createAddUserMutation((r) => {
-		if (r.existingAccount) toast.info(`${r.user.name} already had an account and now belongs to PURE Education too.`);
+		if (r.existingAccount)
+			toast.info(`${r.user.name} already had an account and now belongs to PURE Education too.${r.emailed ? ' They were emailed about it.' : ''}`);
 		else justCreated = r;
 	});
 	let inviteOpen = $state(false);

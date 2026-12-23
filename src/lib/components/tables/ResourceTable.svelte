@@ -19,6 +19,7 @@
     caption: string;
     rowHref?: (row: T) => string;
     onview?: (row: T) => void;
+    ondelete?: (row: T) => void;
     cell?: Snippet<[T, Column<T>]>;
     headerCell?: Snippet<[Column<T>]>;
     /** Extra filter params (status, type…) controlled by the page. A list repeats the parameter. */
@@ -38,6 +39,7 @@
     caption,
     rowHref,
     onview,
+    ondelete,
     cell,
     headerCell,
     filters = {},
@@ -106,6 +108,7 @@
       rows={query.data.items}
       {rowHref}
       {onview}
+      {ondelete}
       {cell}
       {headerCell}
       {caption}

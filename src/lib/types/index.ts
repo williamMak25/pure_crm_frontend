@@ -185,6 +185,21 @@ export interface ContactPipeline {
 	stage: string;
 }
 
+/** What deleting a contact would remove, or what stops it. */
+export interface ContactUsage {
+	/** Pipeline cards: deleted with the contact (with their notes and activities). */
+	cards: SearchHit[];
+	notes: number;
+	activities: number;
+	/** Parents / emergency contacts. */
+	people: number;
+	files: number;
+	quotations: number;
+	salesOrders: number;
+	invoices: number;
+	canDelete: boolean;
+}
+
 export type ContactRelationship = 'Father' | 'Mother' | 'Guardian' | 'Sibling' | 'Spouse' | 'Other';
 
 /** A parent, guardian or emergency contact. */
@@ -530,6 +545,8 @@ export interface Task {
 	dueDate: string | null;
 	completed: boolean;
 	hasDescription: boolean;
+	/** The start of the description, shown on the card on the board. */
+	descriptionPreview: string | null;
 	attachments: number;
 	checklistDone: number;
 	checklistTotal: number;
@@ -798,6 +815,10 @@ export interface EmployeeLogin {
 	/** Null when an existing account with that email was linked (it keeps its password). */
 	temporaryPassword: string | null;
 	existingAccount: boolean;
+	/** The sign-in email went out. */
+	emailed: boolean;
+	/** Why it didn't (share the password another way). */
+	emailProblem: string | null;
 }
 
 /* ---------- HR performance: monthly KPIs, quarterly reviews ---------- */
@@ -805,12 +826,22 @@ export interface EmployeeLogin {
 export interface KpiMetric {
 	key: string;
 	label: string;
-	group: 'Sales' | 'Activities' | 'Projects' | 'Attendance';
+	group: 'Sales' | 'Activities' | 'Projects' | 'Attendance' | 'Custom';
 	unit: 'count' | 'money' | 'percent';
 	higherIsBetter: boolean;
 	/** Counted from the employee's Login Account (CRM and project work). */
 	needsAccount: boolean;
 	description: string;
+	/** The company's own KPI: its actuals are typed in by a Super Admin or Manager. */
+	custom: boolean;
+}
+
+/** A company's own KPI (Super Admin and Manager). */
+export interface KpiMetricInput {
+	label: string;
+	unit: KpiMetric['unit'];
+	higherIsBetter: boolean;
+	description: string | null;
 }
 
 export interface KpiTargetInput {
@@ -828,6 +859,10 @@ export interface KpiLine extends KpiTargetInput {
 	actual: number | null;
 	/** Percent of target, capped at 120. */
 	achievement: number | null;
+	/** The actual was typed in by a Super Admin or Manager. */
+	manual: boolean;
+	/** The company's own KPI (actual only ever typed in). */
+	custom: boolean;
 }
 
 export type PerformanceBand = 'Exceeds' | 'Meets' | 'Below';
@@ -852,6 +887,8 @@ export interface Scorecard {
 	lines: KpiLine[];
 	score: number | null;
 	band: PerformanceBand | null;
+	/** How much of the weight the score rests on: KPIs with nothing to measure are left out. */
+	measuredWeight: number;
 }
 
 /** KPI scores over recent months: each employee's (with any score) and the team average. */
@@ -1130,6 +1167,10 @@ export interface UserWithPassword {
 	/** Null when an existing account joined this company (they keep their password). */
 	temporaryPassword: string | null;
 	existingAccount: boolean;
+	/** The sign-in email went out. */
+	emailed: boolean;
+	/** Why it didn't (share the password another way). */
+	emailProblem: string | null;
 }
 
 export interface UserUpdate {

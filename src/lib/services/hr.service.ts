@@ -11,6 +11,7 @@ import type {
 	EmployeeLogin,
 	HrViewer,
 	KpiMetric,
+	KpiMetricInput,
 	KpiTargetInput,
 	PerformanceReview,
 	ReviewSummary,
@@ -40,7 +41,7 @@ export const employeeService = {
 	/** Whether you see everyone, and your own employee record. */
 	viewer: (signal?: AbortSignal) => http.get<HrViewer>(ENDPOINTS.hrViewer, undefined, signal),
 	changeSalary: (id: ID, body: SalaryChangeInput) => http.post<SalaryChange>(ENDPOINTS.salary(id), body),
-	/** A sign-in account from the employee's name, email and phone, linked as their Login Account. Role blank = Staff. */
+	/** A sign-in account from the employee's name, email and phone, linked as their Login Account. Role blank = Marketing. */
 	createLogin: (id: ID, roleId?: ID) => http.post<EmployeeLogin>(`${ENDPOINTS.employees}/${id}/login`, roleId ? { roleId } : {})
 };
 export const salaryHistoryService = {
@@ -89,6 +90,13 @@ export const payrollService = {
 const PERF = ENDPOINTS.performance;
 export const performanceService = {
 	metrics: (signal?: AbortSignal) => http.get<KpiMetric[]>(`${PERF}/metrics`, undefined, signal),
+	/** The company's own KPIs (Super Admin and Manager). */
+	createMetric: (body: KpiMetricInput) => http.post<KpiMetric>(`${PERF}/metrics`, body),
+	updateMetric: (key: string, body: KpiMetricInput) => http.put<KpiMetric>(`${PERF}/metrics/${key}`, body),
+	deleteMetric: (key: string) => http.delete<void>(`${PERF}/metrics/${key}`),
+	/** A typed-in actual for one KPI that month; `null` goes back to the system's count. */
+	setActual: (employee: ID, month: string, metric: string, actual: number | null) =>
+		request<Scorecard>('PUT', `${PERF}/actuals/${employee}`, { query: { month }, body: { metric, actual } }),
 	scorecards: (month: string, signal?: AbortSignal) => http.get<ScorecardSummary[]>(`${PERF}/scorecards`, { month }, signal),
 	scorecard: (employee: ID, month: string, signal?: AbortSignal) =>
 		http.get<Scorecard>(`${PERF}/scorecards/${employee}`, { month }, signal),

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmNotDuplicate } from './duplicates';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { untrack } from 'svelte';
@@ -161,6 +162,8 @@
 			toast.error('Check the highlighted fields');
 			return null;
 		}
+		// A new lead whose name is already a lead or a pipeline card: open that one, or create anyway.
+		if (!current && !(await confirmNotDuplicate(form.name, close))) return null;
 		try {
 			const result = current
 				? await leadService.update(current.id, { ...(dirty ? body() : {}), ...extra })

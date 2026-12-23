@@ -10,6 +10,8 @@
 		/** Turns the "View" action into a link. */
 		rowHref?: (row: T) => string;
 		onview?: (row: T) => void;
+		/** Adds a delete button after "View" (the page confirms and deletes). */
+		ondelete?: (row: T) => void;
 		/** Override rendering of every cell; render `<CellValue>` for the columns it doesn't handle. */
 		cell?: Snippet<[T, Column<T>]>;
 		/** Extra header content after a column's label, e.g. an Excel-style filter button. */
@@ -18,7 +20,7 @@
 		dimmed?: boolean;
 	}
 
-	let { columns, rows, rowHref, onview, cell, headerCell, caption, dimmed = false }: Props = $props();
+	let { columns, rows, rowHref, onview, ondelete, cell, headerCell, caption, dimmed = false }: Props = $props();
 </script>
 
 <!-- Figma "Table lists": 52px header/rows, zebra Neutral/50, centred cells, 8px radius frame. -->
@@ -57,6 +59,11 @@
 								{:else}
 									<button type="button" class="inline-flex items-center gap-1.5 rounded px-1 text-neutral-700 hover:text-brand-600" onclick={() => onview?.(row)}>
 										<Icon name="eye" size={20} /> View
+									</button>
+								{/if}
+								{#if ondelete}
+									<button type="button" class="ml-1 inline-grid size-8 place-items-center rounded align-middle text-neutral-700 hover:bg-neutral-100 hover:text-brand-600" aria-label="Delete" title="Delete" onclick={() => ondelete(row)}>
+										<Icon name="trash" size={18} />
 									</button>
 								{/if}
 							{:else}

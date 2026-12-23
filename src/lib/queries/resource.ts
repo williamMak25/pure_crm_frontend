@@ -68,3 +68,15 @@ export function createUpdateMutation<T, TInput>(
 		onError: (err: Error) => toast.error(err.message || 'Something went wrong')
 	}));
 }
+
+export function createDeleteMutation<T, TInput>(name: string, service: ResourceService<T, TInput>, successMessage = 'Deleted') {
+	const client = useQueryClient();
+	return createMutation(() => ({
+		mutationFn: (id: ID) => service.remove(id),
+		onSuccess: () => {
+			client.invalidateQueries({ queryKey: queryKeys.resource.all(name) });
+			toast.success(successMessage);
+		},
+		onError: (err: Error) => toast.error(err.message || 'Something went wrong')
+	}));
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmNotDuplicate } from './duplicates';
 	import { untrack } from 'svelte';
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import { createCrmPeopleQuery } from '#lib/queries/modules.ts';
@@ -135,6 +136,8 @@
 					thirdUniversityId: form.thirdUniversityId || null
 				});
 			} else {
+				// The name is already a lead or a card: open that one, or create anyway.
+				if (!(await confirmNotDuplicate(form.contact, oncancel))) return;
 				await oncreate?.({
 					name: form.contact.trim(),
 					email: form.email.trim() || undefined,

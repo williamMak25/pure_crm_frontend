@@ -3,7 +3,7 @@
 	import { createAddSalespersonMutation } from '#lib/queries/modules.ts';
 	import FormDrawer from '../forms/FormDrawer.svelte';
 
-	// "New sales person" from the deal form: just a name. They join this company as a Staff member who can't
+	// "New sales person" from the deal form: just a name. They join this company as a Marketing member who can't
 	// sign in; Settings → Users can give them a real account later.
 	interface Props {
 		open: boolean;

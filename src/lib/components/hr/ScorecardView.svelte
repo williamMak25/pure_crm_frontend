@@ -1,13 +1,38 @@
 <script lang="ts">
-	import { createScorecardQuery } from '#lib/queries/hr.ts';
-	import type { EmployeeRef } from '#lib/types/index.ts';
+	import { createMeQuery } from '#lib/queries/dashboard.ts';
+	import { createHrMutation, createScorecardQuery } from '#lib/queries/hr.ts';
+	import { performanceService } from '#lib/services/index.ts';
+	import type { EmployeeRef, KpiLine } from '#lib/types/index.ts';
+	import { isSuperAdminOrManager } from '#lib/utils/permissions.ts';
 	import StatusBadge from '../ui/badge/StatusBadge.svelte';
+	import Icon from '../ui/icon/Icon.svelte';
 	import ScoreBar from './ScoreBar.svelte';
 	import { formatKpi } from './form';
 
-	// One employee's KPIs for a month: target, what the system counted, and how far along they are.
+	// One employee's KPIs for a month: target, the actual (counted by the system, or typed in by a Super Admin or
+	// Manager), and how far along they are.
 	let { employee, month }: { employee: EmployeeRef; month: string } = $props();
 	const card = createScorecardQuery(() => employee.id, () => month);
+	const me = createMeQuery();
+	const canType = $derived(isSuperAdminOrManager(me.data));
+
+	/** The KPI whose actual is being typed in, and the text typed so far. */
+	let typing = $state<string | null>(null);
+	/** A number input binds a number (or '' when empty). */
+	let draft = $state<number | string>('');
+	const setActual = createHrMutation(
+		({ metric, actual }: { metric: string; actual: number | null }) => performanceService.setActual(employee.id, month, metric, actual),
+		{ success: (c) => `Actual saved for ${c.employee.name}`, onDone: () => (typing = null) }
+	);
+	function startTyping(line: KpiLine) {
+		typing = line.metric;
+		draft = line.actual ?? '';
+	}
+	function saveTyped(line: KpiLine) {
+		const value = Number(draft);
+		if (String(draft).trim() === '' || !(value >= 0)) return;
+		setActual.mutate({ metric: line.metric, actual: value });
+	}
 </script>
 
 <div class="flex flex-col gap-4">
@@ -35,6 +60,11 @@
 				Sales, activity and project KPIs are counted from the employee's Login Account, which isn't set. Those KPIs are left out of the score.
 			</p>
 		{/if}
+		{#if card.data.score !== null && card.data.measuredWeight < 100}
+			<p class="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-700">
+				This score is based on {card.data.measuredWeight}% of the weight: KPIs with nothing to measure this month are left out (not counted as 0).
+			</p>
+		{/if}
 		<div class="overflow-x-auto rounded-lg border border-neutral-200">
 			<table class="w-full min-w-[560px] text-sm">
 				<thead class="bg-neutral-50 text-left text-neutral-600">
@@ -54,7 +84,29 @@
 								{#if !line.higherIsBetter}<span class="block text-xs text-neutral-500">Lower is better</span>{/if}
 							</td>
 							<td class="px-3 py-2.5 text-right text-neutral-600 tabular-nums">{formatKpi(line.target, line.unit)}</td>
-							<td class="px-3 py-2.5 text-right text-neutral-900 tabular-nums">{formatKpi(line.actual, line.unit)}</td>
+							<td class="px-3 py-2.5 text-right text-neutral-900 tabular-nums">
+								{#if typing === line.metric}
+									<form class="flex items-center justify-end gap-1" onsubmit={(e) => (e.preventDefault(), saveTyped(line))}>
+										<!-- svelte-ignore a11y_autofocus -->
+										<input bind:value={draft} type="number" min="0" step="any" autofocus aria-label="Actual for {line.label}" class="h-8 w-24 rounded-md border border-neutral-200 px-2 text-right text-sm focus:border-brand-500" />
+										<button type="submit" class="grid size-8 place-items-center rounded text-green-600 hover:bg-green-50" aria-label="Save actual" disabled={setActual.isPending}><Icon name="check" size={16} /></button>
+										<button type="button" class="grid size-8 place-items-center rounded text-neutral-500 hover:bg-neutral-100" aria-label="Cancel" onclick={() => (typing = null)}><Icon name="close" size={16} /></button>
+									</form>
+									{#if line.manual && !line.custom}
+										<button type="button" class="mt-1 text-xs text-brand-600 hover:underline" onclick={() => setActual.mutate({ metric: line.metric, actual: null })}>Use system value</button>
+									{/if}
+								{:else}
+									<span class="inline-flex items-center justify-end gap-1">
+										{line.actual === null && line.custom ? 'Not entered' : formatKpi(line.actual, line.unit)}
+										{#if canType}
+											<button type="button" class="grid size-7 place-items-center rounded text-neutral-400 hover:bg-neutral-100 hover:text-brand-600" aria-label="Type the actual for {line.label}" title="Type the actual" onclick={() => startTyping(line)}>
+												<Icon name="edit" size={14} />
+											</button>
+										{/if}
+									</span>
+									{#if line.manual}<span class="block text-xs text-neutral-500">{line.custom ? 'Typed in' : 'Manual (typed in)'}</span>{/if}
+								{/if}
+							</td>
 							<td class="px-3 py-2.5">
 								{#if line.achievement === null}<span class="text-xs text-neutral-500">Nothing to measure</span>{:else}<ScoreBar score={line.achievement} />{/if}
 							</td>
@@ -65,7 +117,8 @@
 			</table>
 		</div>
 		<p class="text-xs text-neutral-500">
-			Actuals are counted by the system and update as work is done. Each KPI counts up to 120% of its target; 100%+ is Exceeds, 80–99% Meets, below 80% Below.
+			Achievement is actual ÷ target, so beating the target goes over 100% (e.g. 100% attendance against a 95% target is 105.3%). Each KPI counts up to 120% of its
+			target; 100%+ is Exceeds, 80–99% Meets, below 80% Below. Actuals are counted by the system as work is done; Custom KPIs (and any override) are typed in by a Super Admin or Manager.
 		</p>
 	{/if}
 </div>

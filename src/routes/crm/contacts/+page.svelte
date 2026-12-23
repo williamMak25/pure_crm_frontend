@@ -11,6 +11,8 @@
 	import type { Contact } from '#lib/types/index.ts';
 	import { createMeQuery } from '#lib/queries/dashboard.ts';
 	import { can } from '#lib/utils/permissions.ts';
+	import { createDeleteMutation } from '#lib/queries/resource.ts';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 
 	const me = createMeQuery();
 
@@ -25,6 +27,37 @@
 	];
 	// "View" opens Contact details (student details, parents / emergency contacts), shared with the pipeline card.
 	let viewing = $state<Contact | null>(null);
+
+	// Delete warns what goes with the contact (its pipeline cards and their notes, parents, files), or what stops it
+	// (quotations, sales orders, invoices keep it).
+	const remove = createDeleteMutation('contacts', contactService, 'Contact deleted');
+	const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+	async function confirmDelete(row: Contact) {
+		const usage = await contactService.usage(row.id).catch(() => null);
+		if (!usage) return;
+		if (!usage.canDelete) {
+			const sales = [[usage.quotations, 'quotation'], [usage.salesOrders, 'sales order'], [usage.invoices, 'invoice']] as const;
+			const blockers = sales.filter(([n]) => n).map(([n, w]) => plural(n, w)).join(', ');
+			await confirmAction({
+				title: `Can't delete ${row.name}`,
+				message: `${row.name} is on ${blockers}. Sales records keep their customer, so delete or reassign those first.`,
+				confirmLabel: 'OK',
+				danger: false
+			});
+			return;
+		}
+		const goes = [
+			usage.cards.length && `${plural(usage.cards.length, 'pipeline card')} (${usage.cards.map((c) => c.detail?.replace('Pipeline · ', '')).join(', ')})`,
+			usage.notes && plural(usage.notes, 'note/message') + ' on those cards',
+			usage.activities && plural(usage.activities, 'activity', 'activities'),
+			usage.people && plural(usage.people, 'parent / emergency contact'),
+			usage.files && plural(usage.files, 'file')
+		].filter(Boolean);
+		const message = goes.length
+			? `This also deletes: ${goes.join('; ')}. This can't be undone.`
+			: `${row.name} will be deleted. This can't be undone.`;
+		if (await confirmAction({ title: `Delete ${row.name}?`, message, confirmLabel: 'Delete contact' })) remove.mutate(row.id);
+	}
 </script>
 
 <svelte:head><title>Contacts · PURE ERP</title></svelte:head>
@@ -42,6 +75,11 @@
 		<button type="button" class="inline-flex items-center gap-1.5 rounded px-1 text-neutral-700 hover:text-brand-600" onclick={() => (viewing = row)}>
 			<Icon name="eye" size={20} /> View
 		</button>
+		{#if can(me.data, 'crm', 'delete')}
+			<button type="button" class="ml-1 inline-grid size-8 place-items-center rounded align-middle text-neutral-700 hover:bg-neutral-100 hover:text-brand-600" aria-label="Delete {row.name}" title="Delete" onclick={() => confirmDelete(row)}>
+				<Icon name="trash" size={18} />
+			</button>
+		{/if}
 	{:else}
 		<CellValue {row} {col} />
 	{/if}

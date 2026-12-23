@@ -8,6 +8,7 @@ import type {
 	Consultant,
 	Contact,
 	ContactProfile,
+	ContactUsage,
 	CrmPerson,
 	Deal,
 	DealActivity,
@@ -22,6 +23,7 @@ import type {
 	Lead,
 	LeadFacets,
 	PipelineStage,
+	SearchHit,
 	SearchResults,
 	University
 } from '#lib/types/index.ts';
@@ -33,6 +35,8 @@ export const contactService = {
 	...createResourceService<Contact>(ENDPOINTS.contacts),
 	/** Student details and parent / emergency contacts (any contact, including a pipeline card's). */
 	profile: (id: ID, signal?: AbortSignal) => http.get<ContactProfile>(`${ENDPOINTS.contacts}/${id}/profile`, undefined, signal),
+	/** What deleting the contact would remove (shown in the delete warning). */
+	usage: (id: ID) => http.get<ContactUsage>(`${ENDPOINTS.contacts}/${id}/usage`),
 	saveProfile: (id: ID, body: Omit<ContactProfile, 'id' | 'name' | 'email' | 'phone' | 'pipeline'>) =>
 		http.put<ContactProfile>(`${ENDPOINTS.contacts}/${id}/profile`, body)
 };
@@ -78,7 +82,7 @@ export const pipelineService = {
 
 	/** Members of the company (Saleperson / Consultant By / Assigned to pickers). */
 	people: () => http.get<CrmPerson[]>(ENDPOINTS.crmPeople),
-	/** "New sales person": name only; they join as Staff without sign-in. */
+	/** "New sales person": name only; they join as Marketing without sign-in. */
 	createSalesperson: (name: string) => http.post<CrmPerson>(ENDPOINTS.crmPeople, { name }),
 
 	/** System-written change history, newest first (read-only). */
@@ -88,6 +92,8 @@ export const pipelineService = {
 	followUps: (signal?: AbortSignal) => http.get<FollowUps>(ENDPOINTS.followUps, undefined, signal),
 	/** Navbar search across pipeline cards, leads and students. */
 	search: (q: string, signal?: AbortSignal) => http.get<SearchResults>(ENDPOINTS.crmSearch, { q }, signal),
+	/** Leads and pipeline cards with exactly this name, checked before adding one. */
+	duplicates: (name: string) => http.get<SearchHit[]>(ENDPOINTS.crmDuplicates, { name }),
 
 	messages: (dealId: ID, query: { kind?: DealMessageKind; search?: string } = {}, signal?: AbortSignal) =>
 		http.get<DealMessage[]>(`${ENDPOINTS.deals}/${dealId}/messages`, query, signal),
